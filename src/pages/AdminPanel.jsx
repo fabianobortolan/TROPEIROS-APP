@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { GraduationCap, BarChart3, Users, ShieldAlert, Calendar, DollarSign, UserCircle2, BookOpen, Waves } from "lucide-react";
+import { GraduationCap, BarChart3, Users, ShieldAlert, Calendar, DollarSign, UserCircle2, BookOpen, Waves, DatabaseBackup } from "lucide-react";
 import { motion } from "framer-motion";
 
 // Sub-pages
@@ -18,6 +18,7 @@ import AdminPagamentos from "../components/admin/AdminPagamentos";
 import AdminCalendario from "../components/admin/AdminCalendario";
 import AdminMateriais from "../components/admin/AdminMateriais";
 import AdminHarmonicTrends from "../components/admin/AdminHarmonicTrends";
+import AdminBackup from "../components/admin/AdminBackup";
 
 export default function AdminPanel() {
   const [currentUser, setCurrentUser] = useState(null);
@@ -105,6 +106,10 @@ export default function AdminPanel() {
               <Waves className="w-4 h-4" />
               Tendências Harmônicas
             </TabsTrigger>
+            <TabsTrigger value="backup" className="data-[state=active]:bg-[#8B6F47] data-[state=active]:text-white flex items-center gap-2 py-2 px-3 text-sm">
+              <DatabaseBackup className="w-4 h-4" />
+              Backup
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="alunos">
@@ -141,6 +146,10 @@ export default function AdminPanel() {
 
           <TabsContent value="harmonia">
             <AdminHarmonicTrends />
+          </TabsContent>
+
+          <TabsContent value="backup">
+            <AdminBackup />
           </TabsContent>
         </Tabs>
       </div>
