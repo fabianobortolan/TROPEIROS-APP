@@ -12,15 +12,36 @@
 // registro de volta ao formato do Base44: { ...data, id, created_date, ... }.
 // ============================================================================
 import { createClient } from '@supabase/supabase-js';
-import { comCopiaLocal, semInternet } from './cacheOffline';
+import { comCopiaLocal, semInternet, lerTabela } from './cacheOffline';
+import { consultarLocal } from './consultaLocal';
 
 // Valores PÚBLICOS do projeto Supabase (podem ir para o navegador; a segurança
 // fica nas regras de acesso do banco). Podem ser trocados por variáveis de ambiente.
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://xjeluakxtrvluzednjsf.supabase.co';
 export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_DKWrwvqtxT7DRbQEmHaEMg_k3kJjUww';
 
+// Leituras do banco: sem internet desiste na hora (sem as 3 novas tentativas
+// automáticas do Supabase, ~7 s); com sinal fraco (show, sítio), desiste em
+// 15 s. Nos dois casos o app usa a cópia guardada no aparelho.
+// O erro vai com nome "AbortError" justamente para não haver novas tentativas.
+const LEITURA_MS = 15000;
+const semRede = (motivo) => new DOMException(`Failed to fetch (${motivo})`, 'AbortError');
+function fetchComTempo(input, init = {}) {
+  const url = typeof input === 'string' ? input : input?.url || '';
+  const metodo = (init.method || (typeof input === 'object' && input?.method) || 'GET').toUpperCase();
+  if (metodo !== 'GET' || !url.includes('/rest/v1/')) return fetch(input, init);
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.reject(semRede('sem internet'));
+  if (init.signal) return fetch(input, init);
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), LEITURA_MS);
+  return fetch(input, { ...init, signal: ctrl.signal })
+    .catch((e) => { throw ctrl.signal.aborted ? semRede('tempo esgotado') : e; })
+    .finally(() => clearTimeout(t));
+}
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  global: { fetch: fetchComTempo },
 });
 
 const BUCKET = 'arquivos';
@@ -259,20 +280,27 @@ function chunk(arr, size) {
 // ---------------------------------------------------------------------------
 function createEntityHandler(entityName) {
   const table = tableOf(entityName);
+  // Sem internet e sem cópia da consulta exata: responde pela cópia completa da tabela
+  const doAparelho = (query, args) => async () => {
+    const t = await lerTabela(table);
+    if (!t?.linhas) return undefined;
+    const [sort, limit, skip, fields] = args;
+    return consultarLocal(t.linhas, query, sort, limit, skip, fields);
+  };
   return {
     // Leituras guardam uma cópia local; sem internet, devolvem a última cópia
     async list(...args) {
       const [sort, limit, skip, fields] = args;
       return comCopiaLocal(`${table}|list|${JSON.stringify(args)}`, () => (isPageOptions(sort)
         ? readPage(table, sort)
-        : readArray(table, { sort, limit, skip, fields })));
+        : readArray(table, { sort, limit, skip, fields })), doAparelho(null, args));
     },
 
     async filter(query, ...args) {
       const [sort, limit, skip, fields] = args;
       return comCopiaLocal(`${table}|filter|${JSON.stringify([query, ...args])}`, () => (isPageOptions(sort)
         ? readPage(table, sort, query)
-        : readArray(table, { query, sort, limit, skip, fields })));
+        : readArray(table, { query, sort, limit, skip, fields })), doAparelho(query, args));
     },
 
     async get(id) {
@@ -281,6 +309,9 @@ function createEntityHandler(entityName) {
         if (error) raise(error, `Erro ao ler ${entityName}`);
         if (!data) throw new Base44Error(`${entityName} ${id} não encontrado`, 404);
         return flatten(data);
+      }, async () => {
+        const t = await lerTabela(table);
+        return t?.linhas?.find((r) => r.id === id);
       });
     },
 

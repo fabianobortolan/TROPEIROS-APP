@@ -32,12 +32,14 @@ function openDB() {
   });
 }
 
-// Salva array de registros em uma store
+// Salva a lista COMPLETA de registros em uma store (substitui a anterior,
+// para que registros apagados no servidor não fiquem no aparelho)
 export async function saveToLocal(storeName, records) {
   const db = await openDB();
   const tx = db.transaction(storeName, "readwrite");
   const store = tx.objectStore(storeName);
-  records.forEach((r) => store.put(r));
+  store.clear();
+  (records || []).forEach((r) => store.put(r));
   return new Promise((res, rej) => {
     tx.oncomplete = () => res();
     tx.onerror = () => rej(tx.error);

@@ -6,11 +6,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, List, WifiOff, Download, CheckCircle, Sparkles } from "lucide-react";
+import { Plus, List, WifiOff, Sparkles } from "lucide-react";
 import { useOfflineSync } from "../components/utils/useOfflineSync";
-import { saveToLocal } from "../components/utils/useOfflineDB";
 import OfflineBanner from "../components/utils/OfflineBanner";
 import { motion, AnimatePresence } from "framer-motion";
+import { Link } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
 import SetlistForm from "../components/setlists/SetlistForm";
 import SetlistCard from "../components/setlists/SetlistCard";
@@ -27,8 +27,6 @@ export default function Setlists() {
   const [stageViewSetlist, setStageViewSetlist] = useState(null);
   const [apostilaSetlist, setApostilaSetlist] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [caching, setCaching] = useState(false);
-  const [cacheOk, setCacheOk] = useState(false);
 
   const fetchSetlists = useCallback(() => Repertorios.list('-created_date'), []);
   const fetchSongs = useCallback(() => base44.fetchAllSongs(), []);
@@ -58,32 +56,6 @@ export default function Setlists() {
   }, [reloadSetlists]);
 
   const { data: songs } = useOfflineSync("songs", fetchSongs);
-
-  // Força cache completo: setlists + songs com cifras
-  const handlePrepareOffline = async () => {
-    if (!navigator.onLine) {
-      alert("Você precisa estar online para preparar o cache offline.");
-      return;
-    }
-    setCaching(true);
-    setCacheOk(false);
-    try {
-      const [freshSetlists, freshSongs] = await Promise.all([
-        Repertorios.list('-created_date'),
-        base44.fetchAllSongs(),
-      ]);
-      await Promise.all([
-        saveToLocal("setlists", freshSetlists),
-        saveToLocal("songs", freshSongs),
-      ]);
-      setCacheOk(true);
-      setTimeout(() => setCacheOk(false), 4000);
-    } catch (err) {
-      alert("Erro ao preparar cache offline. Tente novamente.");
-    } finally {
-      setCaching(false);
-    }
-  };
 
   const deleteMutation = useMutation({
     mutationFn: (id) => Repertorios.delete(id),
@@ -160,26 +132,13 @@ export default function Setlists() {
                 Gerar por IA
               </Button>
               )}
-              {!isOffline && (
-                <button
-                  onClick={handlePrepareOffline}
-                  disabled={caching}
-                  title="Salvar repertório completo para uso offline no show"
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all ${
-                    cacheOk
-                      ? "bg-green-100 border-green-400 text-green-700"
-                      : "bg-white border-[#8B6F47] text-[#8B6F47] hover:bg-[#8B6F47] hover:text-white"
-                  } disabled:opacity-60`}
-                >
-                  {cacheOk ? (
-                    <><CheckCircle className="w-4 h-4" /> Pronto para offline!</>
-                  ) : caching ? (
-                    <><Download className="w-4 h-4 animate-bounce" /> Salvando...</>
-                  ) : (
-                    <><WifiOff className="w-4 h-4" /> Preparar Offline</>
-                  )}
-                </button>
-              )}
+              <Link
+                to="/seminternet"
+                title="Baixar cifras e playbacks para tocar sem internet"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border bg-white border-[#8B6F47] text-[#8B6F47] hover:bg-[#8B6F47] hover:text-white transition-all"
+              >
+                <WifiOff className="w-4 h-4" /> Sem internet
+              </Link>
             </div>
           </div>
         </motion.div>

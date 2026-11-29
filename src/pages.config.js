@@ -72,6 +72,7 @@ import ReferenceLibrary from './pages/ReferenceLibrary';
 import Reports from './pages/Reports';
 import Rhythms from './pages/Rhythms';
 import Scales from './pages/Scales';
+import SemInternet from './pages/SemInternet';
 import Setlists from './pages/Setlists';
 import StudyPlans from './pages/StudyPlans';
 import Styles from './pages/Styles';
@@ -107,6 +108,7 @@ export const PAGES = {
     "Reports": Reports,
     "Rhythms": Rhythms,
     "Scales": Scales,
+    "SemInternet": SemInternet,
     "Setlists": Setlists,
     "StudyPlans": StudyPlans,
     "Styles": Styles,

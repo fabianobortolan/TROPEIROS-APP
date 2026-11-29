@@ -1,189 +1,148 @@
-// Service Worker - Modo Palco Offline
-// Cache cifras, áudios e assets do app para funcionar sem internet
+// Service Worker — app Tropeiros do Bebedouro funcionando sem internet.
+//  • App inteiro (telas, estilos, ícones) guardado na instalação.
+//  • Playbacks e PDFs baixados pelo "Usar sem internet" tocam do aparelho,
+//    inclusive com avanço/retrocesso (pedidos de trecho / Range).
+//  • Página: tenta a rede por até 4 s; sinal fraco ou sem internet → cópia.
+// No build, "__BUILD__" e "__PRECACHE__" são trocados (vite.config.js).
 
-const APP_CACHE = 'tropeiros-app-v4';
+const BUILD = '__BUILD__';
+const PRECACHE = /* lista do build */ __PRECACHE__;
+
+const APP_CACHE = `tropeiros-app-${BUILD}`;
+// Estes dois NÃO mudam de nome entre versões: guardam o que o usuário baixou.
 const SONGS_CACHE = 'tropeiros-songs-v4';
 const AUDIO_CACHE = 'tropeiros-audio-v4';
 
-// Assets estáticos do app (shell)
-const APP_SHELL = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-];
-
-// ─── Install: pré-cacheia o shell ───────────────────────────────────────────
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(APP_CACHE).then((cache) => cache.addAll(APP_SHELL))
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(APP_CACHE);
+    // um a um: se algum falhar, os outros continuam guardados
+    await Promise.all(PRECACHE.map((u) => cache.add(new Request(u, { cache: 'reload' })).catch(() => {})));
+  })());
   self.skipWaiting();
 });
 
-// ─── Activate: limpa caches antigos ─────────────────────────────────────────
 self.addEventListener('activate', (event) => {
-  const validCaches = [APP_CACHE, SONGS_CACHE, AUDIO_CACHE];
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => !validCaches.includes(key))
-          .map((key) => caches.delete(key))
-      )
-    )
-  );
-  self.clients.claim();
+  const manter = [APP_CACHE, SONGS_CACHE, AUDIO_CACHE];
+  event.waitUntil((async () => {
+    const nomes = await caches.keys();
+    await Promise.all(nomes.filter((n) => !manter.includes(n)).map((n) => caches.delete(n)));
+    await self.clients.claim();
+  })());
 });
 
-// ─── Fetch: estratégia por tipo de recurso ───────────────────────────────────
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  const url = new URL(request.url);
-
-  // Ignora requisições não-GET e chrome-extension
   if (request.method !== 'GET') return;
-  if (url.protocol === 'chrome-extension:') return;
+  const url = new URL(request.url);
+  if (!url.protocol.startsWith('http')) return;
 
-  // 1. Áudios (mp3, wav, ogg, m4a, aac) → Cache First, depois rede
-  if (isAudioRequest(url)) {
-    event.respondWith(cacheFirst(request, AUDIO_CACHE));
-    return;
-  }
-
-  // 2. API de músicas/cifras (supabase storage, PDFs, imagens de solo) → Network First com fallback cache
-  if (isSongDataRequest(url)) {
-    event.respondWith(networkFirst(request, SONGS_CACHE));
-    return;
-  }
-
-  // 3. API REST/GraphQL (dados dinâmicos) → Network Only (sem cache)
-  if (isApiRequest(url)) {
-    return; // deixa passar sem interceptar
-  }
-
-  // 4. Assets estáticos do app (JS, CSS, fontes, imagens) → Cache First
-  if (isStaticAsset(url)) {
-    event.respondWith(cacheFirst(request, APP_CACHE));
-    return;
-  }
-
-  // 5. Navegação (HTML) → Network First com fallback para index.html (SPA)
-  if (request.mode === 'navigate') {
-    // Guarda sempre a versão mais nova da página, para abrir sem internet
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const copia = response.clone();
-            caches.open(APP_CACHE).then((cache) => cache.put('/index.html', copia));
-          }
-          return response;
-        })
-        .catch(() => caches.match('/index.html'))
-    );
-    return;
+  if (ehAudio(url)) { event.respondWith(audio(request)); return; }
+  if (ehArquivoDeMusica(url)) { event.respondWith(redePrimeiro(request, SONGS_CACHE)); return; }
+  if (ehApi(url)) return; // banco/login/funções: nunca do cache do SW
+  if (request.mode === 'navigate') { event.respondWith(pagina(request)); return; }
+  // Arquivos fixos do app (nomes com carimbo do build). Outras chamadas
+  // (ex.: a checagem de versão nova "/?v=...") passam direto, sem guardar.
+  if (ehEstatico(url) || url.pathname === '/manifest.json') {
+    event.respondWith(cachePrimeiro(request, APP_CACHE));
   }
 });
 
-// ─── Estratégias de cache ────────────────────────────────────────────────────
+// ─── Estratégias ─────────────────────────────────────────────────────────────
 
-// Cache First: serve do cache; se não tiver, busca na rede e armazena
-async function cacheFirst(request, cacheName) {
-  const cached = await caches.match(request);
-  if (cached) return cached;
-
-  const response = await fetch(request);
-  if (response && response.status === 200) {
-    const cache = await caches.open(cacheName);
-    cache.put(request, response.clone());
-  }
-  return response;
-}
-
-// Network First: tenta rede; se falhar, serve do cache
-async function networkFirst(request, cacheName) {
+async function pagina(request) {
+  const cache = await caches.open(APP_CACHE);
   try {
-    const response = await fetch(request);
-    if (response && response.status === 200) {
-      const cache = await caches.open(cacheName);
-      cache.put(request, response.clone());
-    }
-    return response;
+    const resp = await comTempo(fetch(request), 4000);
+    if (resp && resp.ok) cache.put('/index.html', resp.clone());
+    return resp;
   } catch {
-    const cached = await caches.match(request);
-    if (cached) return cached;
-    return new Response(JSON.stringify({ error: 'offline' }), {
-      status: 503,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return (await cache.match('/index.html')) || (await caches.match('/index.html')) || Response.error();
   }
 }
 
-// ─── Helpers de classificação ────────────────────────────────────────────────
-
-function isAudioRequest(url) {
-  return /\.(mp3|wav|ogg|m4a|aac|flac|mid|midi)(\?|$)/i.test(url.pathname);
-}
-
-function isSongDataRequest(url) {
-  // Supabase Storage: só arquivos públicos (PDFs, imagens de solo).
-  // NUNCA o banco (/rest/v1), o login (/auth/v1) ou funções (/functions/v1):
-  // essas respostas dependem do usuário logado e não podem ir para o cache.
-  if (url.hostname.includes('supabase.co')) return url.pathname.startsWith('/storage/v1/object/public/');
-  // PDFs e imagens de partitura/solo
-  if (/\.(pdf|png|jpg|jpeg|webp|svg)(\?|$)/i.test(url.pathname)) return true;
-  return false;
-}
-
-function isApiRequest(url) {
-  // Endpoints dinâmicos (banco, login, funções do Supabase e APIs em geral)
-  return (
-    url.hostname.includes('supabase.co') ||
-    url.hostname.includes('base44.com') ||
-    url.pathname.startsWith('/api/')
-  );
-}
-
-function isStaticAsset(url) {
-  return /\.(js|css|woff2?|ttf|eot|ico)(\?|$)/i.test(url.pathname);
-}
-
-// ─── Mensagem para pré-cachear músicas sob demanda ───────────────────────────
-// O app pode enviar: postMessage({ type: 'CACHE_SONG', urls: [...] })
-self.addEventListener('message', async (event) => {
-  if (event.data?.type === 'CACHE_SONG') {
-    const urls = event.data.urls || [];
-    const [songCache, audioCache] = await Promise.all([
-      caches.open(SONGS_CACHE),
-      caches.open(AUDIO_CACHE),
-    ]);
-
-    for (const url of urls) {
-      try {
-        const response = await fetch(url);
-        if (response && response.status === 200) {
-          const isAudio = isAudioRequest(new URL(url));
-          if (isAudio) {
-            await audioCache.put(url, response);
-          } else {
-            await songCache.put(url, response);
-          }
-        }
-      } catch {
-        // URL inacessível, ignora
-      }
-    }
-
-    // Confirma para o app
-    event.source?.postMessage({ type: 'CACHE_SONG_DONE', urls });
+async function cachePrimeiro(request, nome) {
+  const salvo = await caches.match(request);
+  if (salvo) return salvo;
+  const resp = await fetch(request);
+  if (resp && resp.status === 200 && resp.type !== 'opaque') {
+    const cache = await caches.open(nome);
+    cache.put(request, resp.clone());
   }
+  return resp;
+}
 
-  // Limpa caches de músicas (útil para liberar espaço)
+async function redePrimeiro(request, nome) {
+  try {
+    const resp = await comTempo(fetch(request), 8000);
+    if (resp && resp.status === 200) (await caches.open(nome)).put(request, resp.clone());
+    return resp;
+  } catch {
+    const salvo = await caches.match(request.url);
+    if (salvo) return salvo;
+    return new Response(JSON.stringify({ error: 'offline' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+  }
+}
+
+// Áudio: se foi baixado, toca do aparelho (respeitando o trecho pedido);
+// senão vai direto à rede, sem guardar (pedidos parciais não podem ir pro cache).
+async function audio(request) {
+  const salvo = await caches.match(request.url, { ignoreVary: true });
+  if (!salvo) return fetch(request);
+  const range = request.headers.get('range');
+  if (!range) return salvo;
+  const blob = await salvo.blob();
+  const total = blob.size;
+  const m = /bytes=(\d*)-(\d*)/.exec(range);
+  let ini = m && m[1] ? Number(m[1]) : 0;
+  let fim = m && m[2] ? Number(m[2]) : total - 1;
+  if (m && !m[1] && m[2]) { ini = Math.max(0, total - Number(m[2])); fim = total - 1; }
+  if (ini >= total) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+  }
+  fim = Math.min(fim, total - 1);
+  return new Response(blob.slice(ini, fim + 1), {
+    status: 206,
+    headers: {
+      'Content-Type': salvo.headers.get('Content-Type') || blob.type || 'audio/mp4',
+      'Content-Range': `bytes ${ini}-${fim}/${total}`,
+      'Content-Length': String(fim - ini + 1),
+      'Accept-Ranges': 'bytes',
+    },
+  });
+}
+
+function comTempo(promessa, ms) {
+  return new Promise((ok, falha) => {
+    const t = setTimeout(() => falha(new Error('tempo esgotado')), ms);
+    promessa.then((r) => { clearTimeout(t); ok(r); }, (e) => { clearTimeout(t); falha(e); });
+  });
+}
+
+// ─── Classificação ───────────────────────────────────────────────────────────
+
+function ehAudio(url) {
+  return /\.(mp3|wav|ogg|m4a|aac|flac|mid|midi)$/i.test(url.pathname);
+}
+
+function ehArquivoDeMusica(url) {
+  // Supabase: só arquivos públicos. NUNCA banco (/rest), login (/auth), funções.
+  if (url.hostname.endsWith('supabase.co')) return url.pathname.startsWith('/storage/v1/object/public/');
+  return /\.(pdf)$/i.test(url.pathname);
+}
+
+function ehApi(url) {
+  return url.hostname.endsWith('supabase.co') || url.hostname.includes('base44') || url.pathname.startsWith('/api/');
+}
+
+function ehEstatico(url) {
+  return /\.(js|css|woff2?|ttf|eot|ico|png|jpe?g|webp|svg)$/i.test(url.pathname);
+}
+
+// ─── Mensagens do app ────────────────────────────────────────────────────────
+self.addEventListener('message', (event) => {
   if (event.data?.type === 'CLEAR_SONG_CACHE') {
-    await Promise.all([
-      caches.delete(SONGS_CACHE),
-      caches.delete(AUDIO_CACHE),
-    ]);
-    event.source?.postMessage({ type: 'CACHE_CLEARED' });
+    event.waitUntil(Promise.all([caches.delete(SONGS_CACHE), caches.delete(AUDIO_CACHE)])
+      .then(() => event.source?.postMessage({ type: 'CACHE_CLEARED' })));
   }
 });

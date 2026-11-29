@@ -4,9 +4,11 @@ import { createPageUrl } from "@/utils";
 import {
   Music2, Upload, Waves, ListMusic, Download, Music, Guitar, Palette, BarChart3, FileText, BookOpen, Target,
   LogOut, Piano, GraduationCap, GitBranch, ChevronDown, Timer, User, X, BookMarked, ShieldAlert, ShieldCheck, ListChecks,
-  LayoutDashboard, Zap, Ear, Link2, Menu as MenuIcon, MoreHorizontal, Grid3x3, KeyRound,
+  LayoutDashboard, Zap, Ear, Link2, Menu as MenuIcon, MoreHorizontal, Grid3x3, KeyRound, WifiOff,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import useOnline from "@/hooks/useOnline";
+import { atualizarSeNecessario } from "@/lib/semInternet";
 
 // ---------------------------------------------------------------------------
 // Menu em grupos. publicItem = visível para visitante sem login.
@@ -21,6 +23,7 @@ const GRUPOS = [
       { title: "Biblioteca Samba, MPB & Forró", url: "/LibrarySambaMPB", icon: Waves, publicItem: true },
       { title: "Biblioteca Instrumental", url: "/LibraryInstrumental", icon: FileText, publicItem: true },
       { title: "Repertórios", url: createPageUrl("Setlists"), icon: ListMusic, publicItem: true },
+      { title: "Usar sem internet", url: createPageUrl("SemInternet"), icon: WifiOff, publicItem: true },
     ],
   },
   {
@@ -104,6 +107,13 @@ export default function Layout({ children }) {
 
   const isAdmin = currentUser?.role === "admin";
   const visitante = checkedUser && !currentUser;
+  const online = useOnline();
+
+  // Quem ativou "Usar sem internet": mantém a cópia do aparelho atualizada
+  React.useEffect(() => {
+    const t = setTimeout(() => atualizarSeNecessario(), 8000);
+    return () => clearTimeout(t);
+  }, [online]);
 
   React.useEffect(() => {
     setOpen(false);
@@ -279,6 +289,12 @@ export default function Layout({ children }) {
 
         {/* Conteúdo */}
         <main className="lg:pl-64 pb-[72px] lg:pb-0">
+          {!online && (
+            <Link to={createPageUrl("SemInternet")}
+              className="flex items-center justify-center gap-2 bg-amber-100 text-amber-900 text-xs font-semibold py-1.5 border-b border-amber-200">
+              <WifiOff className="w-3.5 h-3.5" /> Sem internet — usando as músicas salvas no aparelho
+            </Link>
+          )}
           {children}
         </main>
 

@@ -44,8 +44,19 @@ export function semInternet(erro) {
   return /failed to fetch|networkerror|network request failed|load failed|fetch failed/i.test(msg);
 }
 
-// Executa a leitura; se der certo guarda a cópia, se faltar internet devolve a cópia
-export async function comCopiaLocal(chave, leitura) {
+// Cópia completa de uma tabela (feita pelo "Usar sem internet"), com a data
+const CHAVE_TABELA = (t) => `${t}|__tabela`;
+export async function guardarTabela(tabela, linhas) {
+  await guardar(CHAVE_TABELA(tabela), { em: new Date().toISOString(), linhas });
+}
+export async function lerTabela(tabela) {
+  return ler(CHAVE_TABELA(tabela));
+}
+
+// Executa a leitura; se der certo guarda a cópia. Sem internet devolve a cópia
+// da mesma consulta; se não houver, tenta "alternativa" (consulta feita no
+// aparelho sobre a cópia completa da tabela).
+export async function comCopiaLocal(chave, leitura, alternativa) {
   try {
     const r = await leitura();
     guardar(chave, r);
@@ -54,6 +65,10 @@ export async function comCopiaLocal(chave, leitura) {
     if (semInternet(e)) {
       const copia = await ler(chave);
       if (copia !== undefined) return copia;
+      if (alternativa) {
+        const alt = await alternativa();
+        if (alt !== undefined) return alt;
+      }
     }
     throw e;
   }
