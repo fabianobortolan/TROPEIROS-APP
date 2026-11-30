@@ -7,6 +7,7 @@ import { isChordLine, chordStartIndex, transposeCifraText, transposeKey, preferF
 import { translateCifraText } from "@/components/utils/chordTranslator";
 import { tituloLegivel } from "@/components/songs/SongRow";
 import { quebrarCifra } from "./cifraPalco";
+import ErroTela from "@/components/ErroTela";
 import { simplificarCifra, NIVEIS_SIMPLIFICACAO, lerNivelSimplificacao, gravarNivelSimplificacao } from "@/utils/simplificarAcordes";
 
 // ---------------------------------------------------------------------------
@@ -41,7 +42,16 @@ const velInicial = (s) => {
 const lerJSON = (k, padrao) => { try { return { ...padrao, ...JSON.parse(localStorage.getItem(k) || "{}") }; } catch { return padrao; } };
 const gravarJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem espaço */ } };
 
-export default function PalcoView({ songs = [], startIndex = 0, titulo, onClose }) {
+// Se o palco der erro, mostra a mensagem com "Voltar" em vez de tela branca
+export default function PalcoView(props) {
+  return (
+    <ErroTela nome="modo palco" onVoltar={props.onClose}>
+      <PalcoViewTela {...props} />
+    </ErroTela>
+  );
+}
+
+function PalcoViewTela({ songs = [], startIndex = 0, titulo, onClose }) {
   const lista = useMemo(() => songs.filter(Boolean), [songs]);
   const [indice, setIndice] = useState(Math.min(Math.max(startIndex, 0), Math.max(lista.length - 1, 0)));
   const song = lista[indice];
