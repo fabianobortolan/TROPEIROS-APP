@@ -2,8 +2,7 @@ import React, { useEffect, useRef } from "react";
 
 /* Player "Tocar junto" — cópia fiel do protótipo do Claude.
    mountTocarJunto(container, solo_tab) monta tudo dentro do container e devolve uma função de limpeza. */
-function mountTocarJunto(root, SONG, META = {}) {
-  const CSS = `
+const TJ_CSS = `
 .tj{--bg:#F7F5F1;--surface:#FFFFFF;--ink:#211B14;--muted:#6E6457;--line:#D9D2C6;--staff:#9C9183;--accent:#9A6410;--accent-ink:#FFFFFF;--accent-weak:rgba(154,100,16,.12);--play:#B23A1E;
   font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;line-height:1.4;color:var(--ink);display:flex;flex-direction:column;gap:8px}
 .tj *{box-sizing:border-box}
@@ -64,55 +63,10 @@ function mountTocarJunto(root, SONG, META = {}) {
 .tj .loopband{fill:var(--accent-weak)}
 @media (max-width:520px){.tj .tog{font-size:13px}}`;
 
-  root.innerHTML = `<style>${CSS}</style>
-<div class="tj">
-  <div class="chips" data-r="chips"></div>
-  <div class="tabs" role="tablist">
-    <button data-r="tab-play" role="tab" aria-selected="true">Tocar junto</button>
-    <button data-r="tab-sheet" role="tab" aria-selected="false">Tablatura</button>
-    <button data-r="print" class="printbtn" type="button" aria-label="Imprimir tablatura">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v4H7zM5 9h14a2 2 0 0 1 2 2v6h-4v4H7v-4H3v-6a2 2 0 0 1 2-2zm4 8v2h6v-4H9zm9-5.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>
-      Imprimir
-    </button>
-  </div>
-  <section class="panel" data-r="p-play">
-    <div class="transport">
-      <button class="playbtn" data-r="play" aria-label="Tocar">
-        <svg data-r="ico-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>
-        <svg data-r="ico-pause" viewBox="0 0 24 24" hidden><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>
-      </button>
-      <div class="pos">
-        <div class="posline"><span>Compasso <b data-r="mnow">1</b> de <span data-r="mtotal">1</span></span><span data-r="beatnow">tempo 1</span></div>
-        <input type="range" data-r="seek" min="0" max="1" step="0.25" value="0" aria-label="Posição na música">
-      </div>
-    </div>
-    <div class="viewport" data-r="viewport"><div class="playhead"></div></div>
-    <p class="hint">Arraste a tablatura para voltar ou avançar. Espaço toca e pausa.</p>
-    <div class="toggles">
-      <button class="tog" data-r="t-metro" aria-pressed="false">Metrônomo</button>
-      <button class="tog" data-r="t-loop" aria-pressed="false">Repetir</button>
-      <button class="tog" data-r="t-count" aria-pressed="true">Contagem</button>
-    </div>
-    <div class="box" data-r="loopbox" hidden>
-      <div class="boxhead"><span>Repetir trecho</span><span class="val" data-r="loopval"></span></div>
-      <div class="looprow">Do compasso <select data-r="loopA"></select> ao <select data-r="loopB"></select></div>
-    </div>
-    <div class="box">
-      <div class="boxhead"><span>Velocidade</span><span class="val" data-r="speedval">100%</span></div>
-      <div class="speedrow">
-        <button class="stepper" data-r="slower" aria-label="Mais devagar">−</button>
-        <input type="range" data-r="speed" min="50" max="100" step="5" value="100" aria-label="Velocidade">
-        <button class="stepper" data-r="faster" aria-label="Mais rápido">+</button>
-      </div>
-    </div>
-  </section>
-  <section class="panel" data-r="p-sheet" hidden>
-    <div class="sheet-tools"><span>Toque num compasso para tocar a partir dele.</span><span data-r="sheetpos">Compasso 1</span></div>
-    <div class="sheet" data-r="sheet"></div>
-  </section>
-</div>`;
-
-  const $ = r => root.querySelector(`[data-r="${r}"]`);
+/* Desenho da tablatura (compartilhado pelo player, pela impressão e pelas apostilas). */
+let CLIP_N = 0;
+export function desenharTab(SONG) {
+  const CLIP_PREFIX = `${++CLIP_N}_`;
   const SVGNS = 'http://www.w3.org/2000/svg';
   const TICK = 0.25;
   // nº de cordas = maior par/corda da afinação (viola 5, violão 6)
@@ -189,6 +143,97 @@ function mountTocarJunto(root, SONG, META = {}) {
     return p.join('');
   }
   const INNER = buildSVG();
+  const t = SONG.tuning, tk = Array.from({ length: NSTR }, (_, k) => t[String(NSTR - k)]).join(',');
+  const tuningName = ({
+    '47,52,56,59,64': 'Cebolão Mi', '45,50,54,57,62': 'Cebolão Ré', '46,51,55,58,63': 'Cebolão Ré#', '43,50,55,59,62': 'Rio Abaixo',
+    '40,45,50,55,59,64': 'afinação padrão', '38,45,50,55,59,64': 'Drop D (Ré)', '39,44,49,54,58,63': 'meio tom abaixo', '38,43,48,53,57,62': 'um tom abaixo',
+  })[tk] || 'afinação própria';
+  const instrLabel = INSTR === 'violao' ? 'Violão' : 'Viola';
+  // uma linha da partitura com os compassos m0..m1-1, recortada na barra final (sem sobra do próximo compasso)
+  let clipSeq = 0;
+  function linhaSVG(m0, m1, per) {
+    const x0 = m0 === 0 ? 0 : barX(m0) - 8;
+    const fullW = per * BPB * PB + X0 + 16;
+    const xr = barX(m1) + (m1 === NB ? 4 : 1);
+    const id = `tjclip${CLIP_PREFIX}${++clipSeq}`;
+    return { x0, fullW, html: `<defs><clipPath id="${id}"><rect x="${x0}" y="0" width="${xr - x0}" height="${H}"/></clipPath></defs><g clip-path="url(#${id})">${INNER}</g>` };
+  }
+  return { SVGNS, TICK, NSTR, INSTR, X0, PAD, STAFF_TOP, STAFF_BOT, H, LINE_Y, BPB, NB, TOTAL, NOTES, BY_TICK, fine, PB, xOf, barX, W, esc, buildSVG, INNER, t, tk, tuningName, instrLabel, linhaSVG };
+}
+
+/* Tablatura pronta para documentos impressos (apostilas): estilo + linhas de 4 compassos (3 se 6+ tempos). */
+export function tabParaImpressaoHTML(SONG) {
+  if (!SONG || !Array.isArray(SONG.measures) || !SONG.measures.length) return "";
+  const d = desenharTab(SONG);
+  const per = d.BPB >= 6 ? 3 : 4;
+  const linhas = [];
+  for (let m0 = 0; m0 < d.NB; m0 += per) {
+    const { x0, fullW, html } = d.linhaSVG(m0, Math.min(d.NB, m0 + per), per);
+    linhas.push(`<svg viewBox="${x0} 0 ${fullW} ${d.H}" preserveAspectRatio="xMinYMin meet" xmlns="${d.SVGNS}">${html}</svg>`);
+  }
+  const info = `${d.instrLabel} em ${d.tuningName} · Compasso ${d.esc(SONG.time)} · ${SONG.bpm} BPM`;
+  return `<style>${TJ_CSS}
+.tj.tj-doc{--surface:#fff;--ink:#000;--staff:#777;--muted:#555;gap:4px}
+.tj.tj-doc .sheet{border:0;padding:0;gap:8px;background:none}
+.tj.tj-doc .sheet svg{width:100%;height:auto;display:block;cursor:default;break-inside:avoid;page-break-inside:avoid}
+.tj.tj-doc .loopband{display:none}
+.tj.tj-doc .tj-info{font-size:8.5pt;color:#666;margin:0 0 2px}
+</style><div class="tj tj-doc"><p class="tj-info">${info}</p><div class="sheet">${linhas.join('')}</div></div>`;
+}
+
+function mountTocarJunto(root, SONG, META = {}) {
+
+  root.innerHTML = `<style>${CSS}</style>
+<div class="tj">
+  <div class="chips" data-r="chips"></div>
+  <div class="tabs" role="tablist">
+    <button data-r="tab-play" role="tab" aria-selected="true">Tocar junto</button>
+    <button data-r="tab-sheet" role="tab" aria-selected="false">Tablatura</button>
+    <button data-r="print" class="printbtn" type="button" aria-label="Imprimir tablatura">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v4H7zM5 9h14a2 2 0 0 1 2 2v6h-4v4H7v-4H3v-6a2 2 0 0 1 2-2zm4 8v2h6v-4H9zm9-5.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>
+      Imprimir
+    </button>
+  </div>
+  <section class="panel" data-r="p-play">
+    <div class="transport">
+      <button class="playbtn" data-r="play" aria-label="Tocar">
+        <svg data-r="ico-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>
+        <svg data-r="ico-pause" viewBox="0 0 24 24" hidden><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>
+      </button>
+      <div class="pos">
+        <div class="posline"><span>Compasso <b data-r="mnow">1</b> de <span data-r="mtotal">1</span></span><span data-r="beatnow">tempo 1</span></div>
+        <input type="range" data-r="seek" min="0" max="1" step="0.25" value="0" aria-label="Posição na música">
+      </div>
+    </div>
+    <div class="viewport" data-r="viewport"><div class="playhead"></div></div>
+    <p class="hint">Arraste a tablatura para voltar ou avançar. Espaço toca e pausa.</p>
+    <div class="toggles">
+      <button class="tog" data-r="t-metro" aria-pressed="false">Metrônomo</button>
+      <button class="tog" data-r="t-loop" aria-pressed="false">Repetir</button>
+      <button class="tog" data-r="t-count" aria-pressed="true">Contagem</button>
+    </div>
+    <div class="box" data-r="loopbox" hidden>
+      <div class="boxhead"><span>Repetir trecho</span><span class="val" data-r="loopval"></span></div>
+      <div class="looprow">Do compasso <select data-r="loopA"></select> ao <select data-r="loopB"></select></div>
+    </div>
+    <div class="box">
+      <div class="boxhead"><span>Velocidade</span><span class="val" data-r="speedval">100%</span></div>
+      <div class="speedrow">
+        <button class="stepper" data-r="slower" aria-label="Mais devagar">−</button>
+        <input type="range" data-r="speed" min="50" max="100" step="5" value="100" aria-label="Velocidade">
+        <button class="stepper" data-r="faster" aria-label="Mais rápido">+</button>
+      </div>
+    </div>
+  </section>
+  <section class="panel" data-r="p-sheet" hidden>
+    <div class="sheet-tools"><span>Toque num compasso para tocar a partir dele.</span><span data-r="sheetpos">Compasso 1</span></div>
+    <div class="sheet" data-r="sheet"></div>
+  </section>
+</div>`;
+
+  const $ = r => root.querySelector(`[data-r="${r}"]`);
+  const CSS = TJ_CSS;
+  const { SVGNS, TICK, INSTR, X0, STAFF_BOT, H, BPB, NB, TOTAL, NOTES, BY_TICK, PB, xOf, barX, W, esc, INNER, tuningName, instrLabel, linhaSVG } = desenharTab(SONG);
   const viewport = $('viewport');
   viewport.style.height = `${STAFF_BOT + 8}px`;
   const svgMain = document.createElementNS(SVGNS, 'svg');
@@ -196,27 +241,12 @@ function mountTocarJunto(root, SONG, META = {}) {
   svgMain.setAttribute('width', W); svgMain.setAttribute('height', H); svgMain.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svgMain.innerHTML = INNER; viewport.appendChild(svgMain);
 
-  const t = SONG.tuning, tk = Array.from({ length: NSTR }, (_, k) => t[String(NSTR - k)]).join(',');
-  const tuningName = ({
-    '47,52,56,59,64': 'Cebolão Mi', '45,50,54,57,62': 'Cebolão Ré', '46,51,55,58,63': 'Cebolão Ré#', '43,50,55,59,62': 'Rio Abaixo',
-    '40,45,50,55,59,64': 'afinação padrão', '38,45,50,55,59,64': 'Drop D (Ré)', '39,44,49,54,58,63': 'meio tom abaixo', '38,43,48,53,57,62': 'um tom abaixo',
-  })[tk] || 'afinação própria';
-  const instrLabel = INSTR === 'violao' ? 'Violão' : 'Viola';
   $('chips').innerHTML = [`${instrLabel} em <b>${tuningName}</b>`, `Compasso <b>${SONG.time}</b>`, `<b>${SONG.bpm}</b> BPM`, `<b>${NB}</b> compassos`].map(s => `<span class="chip">${s}</span>`).join('');
   $('mtotal').textContent = NB;
   $('seek').max = TOTAL;
 
   /* ---------- tablatura completa ---------- */
   const sheet = $('sheet');
-  // uma linha da partitura com os compassos m0..m1-1, recortada na barra final (sem sobra do próximo compasso)
-  let clipSeq = 0;
-  function linhaSVG(m0, m1, per) {
-    const x0 = m0 === 0 ? 0 : barX(m0) - 8;
-    const fullW = per * BPB * PB + X0 + 16;
-    const xr = barX(m1) + (m1 === NB ? 4 : 1);
-    const id = `tjclip${++clipSeq}`;
-    return { x0, fullW, html: `<defs><clipPath id="${id}"><rect x="${x0}" y="0" width="${xr - x0}" height="${H}"/></clipPath></defs><g clip-path="url(#${id})">${INNER}</g>` };
-  }
   function buildSheet() {
     const per = sheet.clientWidth < 560 ? 2 : 4;
     sheet.innerHTML = '';

@@ -1,3 +1,5 @@
+import { soloTabVersoes } from "@/lib/soloTabUtils";
+import { tabParaImpressaoHTML } from "@/components/TocarJuntoPlayer";
 import { acordeNoFormatoCadastro } from "@/lib/acordesInstrumento";
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
@@ -126,6 +128,8 @@ export default function SetlistApostila({ setlist, songs, onClose }) {
   // Extrai solos dos PDFs via IA ao montar
   useEffect(() => {
     const songsWithPdfSolo = setlistSongs.filter(s => {
+      const v = soloTabVersoes(s);
+      if (v.viola || v.violao) return false;
       const url = s.solo_pdf_url || "";
       return url && !/\.(jpg|jpeg|png|gif|webp)$/i.test(url);
     });
@@ -181,7 +185,12 @@ Retorne apenas o texto da tablatura, sem explicações.`,
       const soloInfo = solosData[song.id];
 
       let soloSection = "";
-      if (soloUrl) {
+      const versoesSolo = soloTabVersoes(song);
+      const tabSolo = versoesSolo[instrument] || versoesSolo[versoesSolo.original];
+      if (tabSolo) {
+        soloSection = `<div class="section-title">🎸 Solo / Tablatura</div>
+${tabParaImpressaoHTML(tabSolo)}`;
+      } else if (soloUrl) {
         if (isImage) {
           soloSection = `<div class="section-title">🎸 Solo / Tablatura</div>
 <div class="solo-embed"><img src="${soloUrl}" style="width:100%;border-radius:6px;" alt="Solo" /></div>`;
@@ -438,11 +447,14 @@ ${songBlocks.join("")}
                 const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(soloUrl);
                 const isPDF = soloUrl && !isImage;
                 const info = solosData[song.id];
+                const vs = soloTabVersoes(song);
+                const temTab = !!(vs.viola || vs.violao);
                 return (
                   <div key={song.id} className="flex items-center gap-2 text-xs text-[#8B6F47]">
                     <span className="font-bold min-w-[18px]">{i + 1}.</span>
                     <span className="flex-1 truncate">{song.title}</span>
-                    {isImage && <Badge className="bg-blue-500 text-white text-[10px]">img</Badge>}
+                    {temTab && <Badge className="bg-green-600 text-white text-[10px]">tab ✓</Badge>}
+                    {!temTab && isImage && <Badge className="bg-blue-500 text-white text-[10px]">img</Badge>}
                     {isPDF && info?.status === "loading" && <Loader2 className="w-3 h-3 animate-spin text-orange-500" />}
                     {isPDF && info?.status === "done" && info.tabText && <Badge className="bg-green-600 text-white text-[10px]">tab ✓</Badge>}
                     {isPDF && (info?.status === "error" || (info?.status === "done" && !info?.tabText)) && <Badge className="bg-orange-400 text-white text-[10px]">link</Badge>}

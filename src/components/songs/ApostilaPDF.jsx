@@ -1,4 +1,6 @@
 import { acordeNoFormatoCadastro } from "@/lib/acordesInstrumento";
+import { soloTabVersoes } from "@/lib/soloTabUtils";
+import { tabParaImpressaoHTML } from "@/components/TocarJuntoPlayer";
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
@@ -186,12 +188,15 @@ export default function ApostilaPDF({ song: initialSong, onClose }) {
   const soloUrl = song.solo_pdf_url || "";
   const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(soloUrl);
   const isPDF = soloUrl && !isImage;
+  // Solo desenhado da tablatura (no instrumento escolhido); a imagem/PDF antiga só entra se não houver tablatura
+  const versoesSolo = soloTabVersoes(song);
+  const temTabSolo = !!(versoesSolo.viola || versoesSolo.violao);
 
 
 
   // Extrai tablatura do PDF via IA ao abrir o modal (apenas se for PDF)
   React.useEffect(() => {
-    if (!isPDF) return;
+    if (!isPDF || temTabSolo) return;
     setSoloStatus("loading");
     base44.integrations.Core.InvokeLLM({
       prompt: `Você é um especialista em música. O arquivo PDF a seguir contém a tablatura/solo de uma música. 
@@ -301,7 +306,12 @@ Música: ${song.title} - ${song.artist}`,
     // Calcula se a imagem precisa ser reduzida para caber na página (A4 útil ~247mm x ~185mm a 96dpi ≈ 700px)
     // Seção do solo — imagem → embed direto (recortada); PDF → texto extraído pela IA
     let soloSection = "";
-    if (soloUrl) {
+    const tabSolo = versoesSolo[instrument] || versoesSolo[versoesSolo.original];
+    if (tabSolo) {
+      soloSection = `
+          <div class="section-title">🎸 Solo / Tablatura</div>
+          ${tabParaImpressaoHTML(tabSolo)}`;
+    } else if (soloUrl) {
       if (isImage) {
         const imgSrc = imageDataUrl || soloUrl;
         soloSection = `
@@ -565,7 +575,9 @@ Música: ${song.title} - ${song.artist}`,
             <div className="flex gap-2 flex-wrap mt-2">
               {song.main_key && <Badge className="bg-[#9CAF88] text-white">Tom: {song.main_key}</Badge>}
               {song.rhythm_name && <Badge className="bg-[#D4AF37] text-white">{song.rhythm_name}</Badge>}
-              {song.solo_pdf_url && <Badge className="bg-purple-500 text-white">✓ Solo PDF</Badge>}
+              {temTabSolo
+                ? <Badge className="bg-purple-500 text-white">✓ Solo (tablatura)</Badge>
+                : song.solo_pdf_url && <Badge className="bg-purple-500 text-white">✓ Solo PDF</Badge>}
             </div>
           </div>
 
@@ -608,9 +620,11 @@ Música: ${song.title} - ${song.artist}`,
                 <span className="w-5 h-5 rounded-full border flex items-center justify-center text-xs font-bold" style={{borderColor: song.cifra_text ? '#16a34a' : '#ccc'}}>1</span>
                 Cifra completa {song.cifra_text ? "" : "(sem cifra)"}
               </li>
-              <li className={`flex items-center gap-2 ${soloUrl ? "text-green-700" : "text-gray-400"}`}>
-                <span className="w-5 h-5 rounded-full border flex items-center justify-center text-xs font-bold" style={{borderColor: soloUrl ? '#16a34a' : '#ccc'}}>2</span>
-                {isImage
+              <li className={`flex items-center gap-2 ${soloUrl || temTabSolo ? "text-green-700" : "text-gray-400"}`}>
+                <span className="w-5 h-5 rounded-full border flex items-center justify-center text-xs font-bold" style={{borderColor: soloUrl || temTabSolo ? '#16a34a' : '#ccc'}}>2</span>
+                {temTabSolo
+                  ? `Solo / Tablatura (desenhada, versão de ${instrument === "viola" ? "viola" : "violão"})`
+                  : isImage
                   ? "Solo / Tablatura (imagem incorporada)"
                   : isPDF
                     ? soloStatus === "loading"
