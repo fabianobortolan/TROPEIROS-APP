@@ -244,37 +244,56 @@ function mountTocarJunto(root, SONG, META = {}) {
       const { x0, fullW, html } = linhaSVG(m0, Math.min(NB, m0 + per), per);
       linhas.push(`<svg viewBox="${x0} 0 ${fullW} ${H}" preserveAspectRatio="xMinYMin meet" xmlns="${SVGNS}">${html}</svg>`);
     }
-    const info = [
-      `${instrLabel} — ${tuningName}`,
-      META.tom ? `Tom ${esc(META.tom)}` : '',
-      `Compasso ${SONG.time}`, `${SONG.bpm} BPM`,
-    ].filter(Boolean).join(' · ');
+    const meta = [
+      META.tom ? `<strong>Tom:</strong> ${esc(META.tom)}` : '',
+      `<strong>Compasso:</strong> ${esc(SONG.time)}`,
+      `<strong>BPM:</strong> ${SONG.bpm}`,
+      `<strong>Afinação:</strong> ${esc(tuningName)}`,
+    ].filter(Boolean).join(' &nbsp;•&nbsp; ');
+    const hoje = new Date().toLocaleDateString('pt-BR');
     const box = document.createElement('div');
     box.id = 'tj-print';
+    // cabeçalho no padrão das apostilas do app (ApostilaPDF): logo à esquerda, título, artista, informações
     box.innerHTML = `<style>${CSS}
 @media screen{#tj-print{display:none}}
 @media print{
-  @page{size:A4;margin:14mm 12mm}
+  @page{size:A4;margin:12mm 12mm 14mm}
   body>*:not(#tj-print){display:none!important}
-  #tj-print{display:block;color:#000}
+  #tj-print{display:block;color:#000;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;print-color-adjust:exact;-webkit-print-color-adjust:exact}
   #tj-print .tj{--surface:#fff;--ink:#000;--staff:#777;--muted:#555}
-  #tj-print h1{font:700 20px Georgia,serif;margin:0 0 2px}
-  #tj-print .sub{font:13px system-ui,sans-serif;color:#444;margin:0 0 4px}
-  #tj-print .info{font:12px system-ui,sans-serif;color:#444;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid #bbb}
+  #tj-print .header{display:flex;align-items:center;gap:10px;border-bottom:2px solid #8B6F47;padding-bottom:6px;margin-bottom:10px}
+  #tj-print .logo{width:90px;height:90px;object-fit:contain}
+  #tj-print .header-info{flex:1}
+  #tj-print .song-title{font-size:16pt;font-weight:900;color:#5a3e28;letter-spacing:.5px;text-transform:uppercase}
+  #tj-print .song-artist{font-size:11pt;font-weight:700;color:#8B6F47;margin-top:1px}
+  #tj-print .song-meta{font-size:9pt;color:#666;margin-top:2px}
+  #tj-print .badge{display:inline-block;background:#D4AF37;color:#fff;border-radius:4px;padding:2px 8px;font-size:9pt;font-weight:700;margin-left:6px}
+  #tj-print .section-title{font-size:10pt;font-weight:800;color:#5a3e28;text-transform:uppercase;letter-spacing:.08em;margin:0 0 6px}
   #tj-print .sheet{border:0;padding:0;gap:10px}
   #tj-print svg{width:100%;height:auto;display:block;break-inside:avoid;page-break-inside:avoid}
   #tj-print .loopband{display:none}
-  #tj-print .rodape{font:10px system-ui,sans-serif;color:#888;margin-top:12px;text-align:right}
+  #tj-print .footer{margin-top:14px;padding-top:6px;border-top:1px solid #000;font-size:9px;text-align:center;font-weight:700;color:#666}
 }</style>
-<h1>${esc(META.titulo || 'Solo')}</h1>
-${META.artista ? `<p class="sub">${esc(META.artista)}</p>` : ''}
-<p class="info">${info}</p>
+<div class="header">
+  <img src="/img/522fde112_LOGO-PNG.png" class="logo" alt="Tropeiros do Bebedouro"/>
+  <div class="header-info">
+    <div class="song-title">${esc(META.titulo || 'Solo')}</div>
+    ${META.artista ? `<div class="song-artist">${esc(META.artista)}</div>` : ''}
+    <div class="song-meta">${meta}<span class="badge">${instrLabel === 'Violão' ? 'Violão' : 'Viola caipira'}</span></div>
+  </div>
+</div>
+<div class="section-title">Solo — tablatura</div>
 <div class="tj"><div class="sheet">${linhas.join('')}</div></div>
-<p class="rodape">Tropeiros do Bebedouro</p>`;
+<div class="footer">Orquestra de Violeiros Tropeiros do Bebedouro • ${hoje}</div>`;
     document.body.appendChild(box);
     const limpar = () => { box.remove(); window.removeEventListener('afterprint', limpar); };
     window.addEventListener('afterprint', limpar);
-    setTimeout(() => { window.print(); setTimeout(() => { if (document.body.contains(box)) limpar(); }, 60000); }, 50);
+    const abrir = () => { window.print(); setTimeout(() => { if (document.body.contains(box)) limpar(); }, 60000); };
+    const logo = box.querySelector('img.logo');
+    if (logo && !logo.complete) {
+      let feito = false; const vai = () => { if (!feito) { feito = true; abrir(); } };
+      logo.addEventListener('load', vai); logo.addEventListener('error', vai); setTimeout(vai, 2500);
+    } else setTimeout(abrir, 50);
   }
 
   /* ---------- som ---------- */
