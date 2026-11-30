@@ -183,7 +183,7 @@ export function tabParaImpressaoHTML(SONG) {
 
 function mountTocarJunto(root, SONG, META = {}) {
 
-  root.innerHTML = `<style>${CSS}</style>
+  root.innerHTML = `<style>${TJ_CSS}</style>
 <div class="tj">
   <div class="chips" data-r="chips"></div>
   <div class="tabs" role="tablist">
