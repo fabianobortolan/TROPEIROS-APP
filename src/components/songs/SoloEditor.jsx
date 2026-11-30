@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { tabParaImpressaoHTML } from "@/components/TocarJuntoPlayer";
 import { alternativasPosicao } from "@/lib/soloTabUtils";
+import { tocarNotas, pararSom } from "@/lib/somCordas";
 
 /**
  * Editor de digitação do solo — só para o administrador.
@@ -45,7 +46,9 @@ export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar,
     const alvo = notas[k];
     const grace = !!(alvo[4] && alvo[4].grace);
     const ks = notas.map((n, i) => i).filter((i) => notas[i][0] === alvo[0] && !!(notas[i][4] && notas[i][4].grace) === grace);
-    setSel({ m, ks });
+    const novaSel = { m, ks };
+    setSel(novaSel);
+    ouvirEvento(draft, novaSel);
   };
 
   const opcoes = useMemo(() => {
@@ -70,6 +73,7 @@ export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar,
     const novo = JSON.parse(JSON.stringify(draft));
     sel.ks.forEach((k, i) => { novo.measures[sel.m].notes[k][2] = o.cordas[i]; novo.measures[sel.m].notes[k][3] = o.casas[i]; });
     setDraft(novo);
+    ouvirEvento(novo);
   };
   // corrigir a NOTA (muda a altura): mesma corda, outra casa
   const corrigir = (k, novaCasa) => {
@@ -80,6 +84,7 @@ export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar,
     const novo = JSON.parse(JSON.stringify(draft));
     novo.measures[sel.m].notes[k][3] = casa;
     setDraft(novo);
+    ouvirEvento(novo);
     const chave = `${sel.m}:${k}`;
     setCorrecoes((c) => {
       const d = (c[chave] || 0) + (casa - nota[3]);
@@ -101,81 +106,173 @@ export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar,
     try { await onSalvar(draft, correcoes); } finally { setSalvando(false); }
   };
 
+  // ---------- navegação entre notas ----------
+  const [minimizado, setMinimizado] = useState(false);
+  const eventos = useMemo(() => {
+    const out = [];
+    draft.measures.forEach((m, mi) => {
+      const grupos = new Map();
+      (m.notes || []).forEach((n, k) => {
+        const g = !!(n[4] && n[4].grace);
+        const chave = `${n[0]}|${g ? 0 : 1}`;
+        if (!grupos.has(chave)) grupos.set(chave, { m: mi, ks: [], t: n[0], g });
+        grupos.get(chave).ks.push(k);
+      });
+      [...grupos.values()].sort((a, b) => a.t - b.t || (a.g ? -1 : 1)).forEach((e) => out.push({ m: e.m, ks: e.ks }));
+    });
+    return out;
+  }, [draft]);
+  const posAtual = sel ? eventos.findIndex((e) => e.m === sel.m && e.ks[0] === sel.ks[0]) : -1;
+  const irPara = (delta) => {
+    if (!eventos.length) return;
+    const i = posAtual < 0 ? 0 : Math.max(0, Math.min(eventos.length - 1, posAtual + delta));
+    const e = eventos[i]; setSel(e); ouvirEvento(draft, e);
+  };
+  useEffect(() => {
+    const tecla = (ev) => {
+      if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+      if (ev.key === "ArrowRight") { ev.preventDefault(); irPara(1); }
+      else if (ev.key === "ArrowLeft") { ev.preventDefault(); irPara(-1); }
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  });
+
+  // ---------- ouvir ----------
+  const dobra = (corda) => instrumento === "viola" && (draft.octavePairs || []).map(Number).includes(Number(corda));
+  const notasDoCompasso = (d, m, desloc = 0) => (d.measures[m]?.notes || []).map((n) => ({
+    midi: T[n[2]] + n[3], dobra: dobra(n[2]),
+    tempo: desloc + n[0] - (n[4] && n[4].grace ? 0.12 : 0),
+  }));
+  const ouvirEvento = (d = draft, s2 = sel) => {
+    if (!s2) return;
+    tocarNotas(s2.ks.map((k) => { const n = d.measures[s2.m].notes[k]; return { midi: T[n[2]] + n[3], dobra: dobra(n[2]), tempo: 0 }; }), draft.bpm);
+  };
+  const ouvirCompasso = () => { if (sel) tocarNotas(notasDoCompasso(draft, sel.m), draft.bpm); };
+  const ouvirTrecho = () => {
+    if (!sel) return;
+    const bpb = Number(draft.beatsPerBar) || 4, ini = Math.max(0, sel.m - 1), fim = Math.min(draft.measures.length - 1, sel.m + 1);
+    const lista = [];
+    for (let m = ini; m <= fim; m++) lista.push(...notasDoCompasso(draft, m, (m - ini) * bpb));
+    tocarNotas(lista, draft.bpm);
+  };
+  useEffect(() => () => pararSom(), []);
+
+  // compasso selecionado, ampliado dentro do painel
+  const zoomHtml = useMemo(() => {
+    if (!sel) return "";
+    const sub = { ...draft, measures: [draft.measures[sel.m]] };
+    return tabParaImpressaoHTML(sub, { porLinha: 1 });
+  }, [sel, draft]);
+  const zoomRef = useRef(null);
+  useEffect(() => {
+    const box = zoomRef.current; if (!box || !sel) return;
+    sel.ks.forEach((k) => box.querySelectorAll(`.n[data-m="0"][data-k="${k}"]`).forEach((g) => g.classList.add("tj-sel")));
+  }, [sel, zoomHtml]);
+  const clicarZoom = (e) => {
+    const g = e.target.closest?.(".n[data-m]");
+    if (!g || !sel) return;
+    const k = Number(g.dataset.k), notas = draft.measures[sel.m].notes, alvo = notas[k];
+    const grace = !!(alvo[4] && alvo[4].grace);
+    const novaSel = { m: sel.m, ks: notas.map((n, i) => i).filter((i) => notas[i][0] === alvo[0] && !!(notas[i][4] && notas[i][4].grace) === grace) };
+    setSel(novaSel); ouvirEvento(draft, novaSel);
+  };
+
+  const botao = "h-9 px-3 rounded-lg border text-sm whitespace-nowrap";
   return (
     <div className="border-2 border-[#D4AF37] rounded-xl p-3 bg-[#FFFBF0] space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <strong className="text-[#5a3e28]">Editar digitação</strong>
         <span className="text-xs text-[#6E6457]">
-          {instrumento === "viola" ? "Viola" : "Violão"} · tom {tom} — toque (ou clique) numa nota e escolha outra posição. As notas e o ritmo não mudam.
+          {instrumento === "viola" ? "Viola" : "Violão"} · tom {tom} — toque numa nota da tablatura.
         </span>
       </div>
 
-      <style>{`.tj-editor .n{cursor:pointer}.tj-editor .n rect{stroke:transparent;stroke-width:16px;paint-order:stroke}.tj-editor .n.tj-sel rect{fill:#FDE68A;stroke:#B45309;stroke-width:3px}.tj-editor .n:hover rect{fill:#FEF3C7}`}</style>
-      <div ref={boxRef} className="tj-editor overflow-x-auto" onClick={clicar} dangerouslySetInnerHTML={{ __html: html }} />
+      <style>{`.tj-editor .n,.tj-zoom .n{cursor:pointer}.tj-editor .n rect,.tj-zoom .n rect{stroke:transparent;stroke-width:16px;paint-order:stroke}.tj-editor .n.tj-sel rect,.tj-zoom .n.tj-sel rect{fill:#FDE68A;stroke:#B45309;stroke-width:3px}.tj-editor .n:hover rect,.tj-zoom .n:hover rect{fill:#FEF3C7}.tj-zoom .tj-info,.tj-zoom .mnum{display:none}`}</style>
+      <div ref={boxRef} className="tj-editor overflow-x-auto" onClick={(e) => { clicar(e); }} dangerouslySetInnerHTML={{ __html: html }} />
 
-      <div className="sticky bottom-0 z-20 -mx-3 -mb-3 px-3 pt-2 pb-3 bg-[#FFFBF0] border-t-2 border-[#D4AF37] shadow-[0_-4px_12px_rgba(0,0,0,0.08)] space-y-2 rounded-b-xl">
-      {sel ? (
-        <div className="space-y-2">
-          <div className="text-sm text-[#5a3e28]">
-            Compasso {sel.m + 1}: {opcoes.length > 1 ? "escolha a posição" : "não há outra posição tocável para esta nota"}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {opcoes.length === 0 && null}
-            {opcoes.map((o, i) => (
-              <button
-                key={i}
-                type="button"
-                disabled={o.atual}
-                onClick={() => aplicar(o)}
-                className={`px-3 py-1.5 rounded-lg border text-sm ${o.atual ? "bg-[#8B6F47] text-white border-[#8B6F47]" : "bg-white border-[#D9D2C6] hover:border-[#8B6F47]"}`}
-              >
-                {o.cordas.map((c, j) => `${nomeCorda} ${c} casa ${o.casas[j]}`).join(" · ")}
-                {o.atual ? " (atual)" : ""}
-              </button>
-            ))}
-          </div>
-          <div className="border-t border-[#E8DCC0] pt-2 space-y-1.5">
-            <div className="text-sm text-[#5a3e28]"><strong>Corrigir nota</strong> <span className="text-xs text-[#6E6457]">(se a nota estiver errada — muda a nota em todas as versões)</span></div>
-            {sel.ks.map((k) => {
-              const n = draft.measures[sel.m].notes[k];
-              const altura = T[n[2]] + n[3];
-              return (
-                <div key={k} className="flex items-center gap-2 text-sm">
-                  <span className="w-16 text-[#6E6457]">{nomeCorda} {n[2]}</span>
-                  <button type="button" aria-label="Uma casa abaixo" onClick={() => corrigir(k, n[3] - 1)} disabled={n[3] <= 0}
-                    className="w-9 h-9 rounded-lg border border-[#D9D2C6] bg-white text-lg font-bold disabled:opacity-40">−</button>
-                  <input type="number" min={0} max={17} value={n[3]} inputMode="numeric"
-                    onChange={(e) => corrigir(k, e.target.value)}
-                    className="w-14 h-9 text-center border border-[#D9D2C6] rounded-lg" aria-label="Casa" />
-                  <button type="button" aria-label="Uma casa acima" onClick={() => corrigir(k, n[3] + 1)} disabled={n[3] >= 17}
-                    className="w-9 h-9 rounded-lg border border-[#D9D2C6] bg-white text-lg font-bold disabled:opacity-40">+</button>
-                  <span className="text-[#5a3e28]">casa {n[3]} = <strong>{NOMES_NOTA[((altura % 12) + 12) % 12]}</strong></span>
-                  {correcoes[`${sel.m}:${k}`] ? <span className="text-xs text-[#B45309]">corrigida</span> : null}
-                </div>
-              );
-            })}
+      <div className="sticky bottom-0 z-20 -mx-3 -mb-3 px-3 pt-2 pb-3 bg-[#FFFBF0] border-t-2 border-[#D4AF37] shadow-[0_-4px_12px_rgba(0,0,0,0.08)] rounded-b-xl max-h-[50vh] overflow-y-auto">
+        {/* linha de comandos: sempre visível */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => irPara(-1)} disabled={posAtual <= 0 && !!sel} aria-label="Nota anterior"
+            className={`${botao} border-[#D9D2C6] bg-white disabled:opacity-40`}>◀</button>
+          <span className="text-sm font-semibold text-[#5a3e28] min-w-[92px] text-center">{sel ? `Compasso ${sel.m + 1}` : "Escolha a nota"}</span>
+          <button type="button" onClick={() => irPara(1)} disabled={posAtual >= eventos.length - 1} aria-label="Próxima nota"
+            className={`${botao} border-[#D9D2C6] bg-white disabled:opacity-40`}>▶</button>
+          {sel && <>
+            <button type="button" onClick={() => ouvirEvento()} className={`${botao} border-[#D4AF37] bg-white`}>♪ Ouvir nota</button>
+            <button type="button" onClick={ouvirCompasso} className={`${botao} border-[#D4AF37] bg-white`}>♪ Compasso</button>
+            <button type="button" onClick={ouvirTrecho} className={`${botao} border-[#D4AF37] bg-white hidden sm:inline-block`}>♪ Trecho</button>
+          </>}
+          <div className="flex gap-2 ml-auto">
+            <button type="button" onClick={desfazer} disabled={!alterado} className={`${botao} border-[#D9D2C6] bg-white disabled:opacity-40`}>Desfazer</button>
+            <button type="button" onClick={salvar} disabled={!alterado || salvando} className={`${botao} bg-[#8B6F47] border-[#8B6F47] text-white font-semibold disabled:opacity-40`}>{salvando ? "Salvando…" : "Salvar"}</button>
+            <button type="button" onClick={() => setMinimizado((v) => !v)} className={`${botao} border-[#D9D2C6] bg-white`} aria-label={minimizado ? "Abrir painel" : "Minimizar painel"}>{minimizado ? "▴" : "▾"}</button>
+            <button type="button" onClick={onCancelar} className={`${botao} border-[#D9D2C6] bg-white`}>Fechar</button>
           </div>
         </div>
-      ) : (
-        <div className="text-sm text-[#6E6457]">Toque numa nota da tablatura para ver as outras posições.</div>
-      )}
-
-      {nCorrecoes > 0 && (
-        <div className="text-xs text-[#B45309]">{nCorrecoes} nota(s) corrigida(s) — ao salvar, a correção vai para a tablatura original (viola, violão, todos os tons, impressão e apostilas).</div>
-      )}
-      <div className="flex flex-wrap gap-2 pt-1">
-        <button type="button" onClick={salvar} disabled={!alterado || salvando}
-          className="px-4 py-2 rounded-lg bg-[#8B6F47] text-white font-semibold disabled:opacity-50">
-          {salvando ? "Salvando…" : "Salvar digitação"}
-        </button>
-        <button type="button" onClick={desfazer} disabled={!alterado}
-          className="px-4 py-2 rounded-lg border border-[#D9D2C6] disabled:opacity-50">Desfazer</button>
-        <button type="button" onClick={onCancelar} className="px-4 py-2 rounded-lg border border-[#D9D2C6]">Fechar</button>
-        {temEdicao && (
-          <button type="button" onClick={onRestaurar}
-            className="px-4 py-2 rounded-lg border border-[#B91C1C] text-[#B91C1C] ml-auto">Voltar à digitação automática</button>
+        {nCorrecoes > 0 && (
+          <div className="text-xs text-[#B45309] mt-1">{nCorrecoes} nota(s) corrigida(s) — ao salvar, vale para viola, violão, todos os tons, impressão e apostilas.</div>
         )}
-      </div>
+
+        {minimizado ? null : sel ? (
+          <div className="mt-2 grid gap-3 md:grid-cols-[minmax(0,300px)_1fr] items-start">
+            {/* compasso ampliado */}
+            <div ref={zoomRef} className="tj-zoom bg-white rounded-lg border border-[#E8DCC0] p-1 max-w-[300px] max-h-[200px] overflow-hidden mx-auto md:mx-0" onClick={clicarZoom} dangerouslySetInnerHTML={{ __html: zoomHtml }} />
+
+            <div className="space-y-3 min-w-0">
+              {/* corrigir a nota */}
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-[#8B6F47] mb-1">Corrigir nota</div>
+                <div className="flex flex-wrap gap-2">
+                  {sel.ks.map((k) => {
+                    const n = draft.measures[sel.m].notes[k];
+                    const altura = T[n[2]] + n[3];
+                    const mudou = !!correcoes[`${sel.m}:${k}`];
+                    return (
+                      <div key={k} className={`rounded-lg border p-1.5 bg-white ${mudou ? "border-[#B45309]" : "border-[#E8DCC0]"}`}>
+                        <div className="text-[11px] text-[#6E6457] text-center">{nomeCorda} {n[2]}</div>
+                        <div className="flex items-center gap-1">
+                          <button type="button" aria-label="Uma casa abaixo" onClick={() => corrigir(k, n[3] - 1)} disabled={n[3] <= 0}
+                            className="w-8 h-8 rounded border border-[#D9D2C6] font-bold disabled:opacity-40">−</button>
+                          <input type="number" min={0} max={17} value={n[3]} inputMode="numeric" onChange={(e) => corrigir(k, e.target.value)}
+                            className="w-11 h-8 text-center border border-[#D9D2C6] rounded" aria-label={`Casa no ${nomeCorda} ${n[2]}`} />
+                          <button type="button" aria-label="Uma casa acima" onClick={() => corrigir(k, n[3] + 1)} disabled={n[3] >= 17}
+                            className="w-8 h-8 rounded border border-[#D9D2C6] font-bold disabled:opacity-40">+</button>
+                        </div>
+                        <div className="text-sm text-center text-[#5a3e28] font-semibold">{NOMES_NOTA[((altura % 12) + 12) % 12]}{mudou && <span className="text-[10px] text-[#B45309] font-normal"> corrigida</span>}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* trocar a posição (mesma nota) */}
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-[#8B6F47] mb-1">
+                  Trocar posição <span className="normal-case font-normal text-[#6E6457]">(mesma nota — {nomeCorda}:casa)</span>
+                </div>
+                {opcoes.length > 1 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {opcoes.map((o, i) => (
+                      <button key={i} type="button" disabled={o.atual} onClick={() => aplicar(o)}
+                        title={o.cordas.map((c, j) => `${nomeCorda} ${c}, casa ${o.casas[j]}`).join(" · ")}
+                        className={`px-2.5 h-8 rounded-lg border text-sm font-mono ${o.atual ? "bg-[#8B6F47] text-white border-[#8B6F47]" : "bg-white border-[#D9D2C6] hover:border-[#8B6F47]"}`}>
+                        {o.cordas.map((c, j) => `${c}:${o.casas[j]}`).join("  ")}
+                      </button>
+                    ))}
+                  </div>
+                ) : <div className="text-xs text-[#6E6457]">Não há outra posição tocável para esta nota.</div>}
+              </div>
+
+              {temEdicao && (
+                <button type="button" onClick={onRestaurar} className="text-xs text-[#B91C1C] underline">Voltar à digitação automática deste instrumento</button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="text-sm text-[#6E6457] mt-1">Toque numa nota da tablatura (ou use ◀ ▶ / as setas do teclado) para corrigir a casa ou trocar a posição.</div>
+        )}
       </div>
     </div>
   );
