@@ -130,15 +130,111 @@ function assinatura(raw) {
   ).join("|");
 }
 
+// ---------------------------------------------------------------------------
+// Transposição do solo: o solo segue o tom da cifra.
+// song.solo_key = tom em que a tablatura foi escrita (vazio = mesmo tom da cifra).
+const NOMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const NOMES_B = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+const BEMOL = { Db: 1, Eb: 3, Gb: 6, Ab: 8, Bb: 10, Cb: 11, Fb: 4 };
+function lerTom(k) {
+  const m = String(k || "").trim().match(/^([A-Ga-g])([#b]?)\s*(.*)$/);
+  if (!m) return null;
+  const raiz = m[1].toUpperCase() + m[2];
+  const idx = raiz in BEMOL ? BEMOL[raiz] : NOMES.indexOf(raiz.replace("E#", "F").replace("B#", "C"));
+  if (idx < 0) return null;
+  return { idx, menor: /^m(?!aj)/i.test(m[3] || "") && !/^maior/i.test(m[3] || "") };
+}
+// Semitons para levar o solo do seu tom ao tom da cifra (-5..+6). Mesma tônica = 0.
+export function semitonsSolo(soloKey, cifraKey) {
+  const a = lerTom(soloKey), b = lerTom(cifraKey);
+  if (!a || !b || a.idx === b.idx) return 0;
+  const ra = a.menor && !b.menor ? (a.idx + 3) % 12 : a.idx;   // modos diferentes: compara pelos relativos
+  const rb = b.menor && !a.menor ? (b.idx + 3) % 12 : b.idx;
+  let d = (((rb - ra) % 12) + 12) % 12;
+  if (d > 6) d -= 12;
+  return d;
+}
+function nomeTom(k, semis, bemois) {
+  const t = lerTom(k); if (!t) return k;
+  const i = (((t.idx + semis) % 12) + 12) % 12;
+  return (bemois ? NOMES_B : NOMES)[i] + (t.menor ? "m" : "");
+}
+function transporAcorde(nome, semis, bemois) {
+  return String(nome).replace(/(^|\/)([A-G])([#b]?)/g, (_, pre, l, ac) => {
+    const r = l + ac; const idx = r in BEMOL ? BEMOL[r] : NOMES.indexOf(r);
+    if (idx < 0) return pre + r;
+    return pre + (bemois ? NOMES_B : NOMES)[(((idx + semis) % 12) + 12) % 12];
+  });
+}
+// Transpõe a tablatura (já normalizada) e refaz a digitação no mesmo instrumento.
+export function transporSoloTab(tab, semis, { bemois = false } = {}) {
+  if (!tab || !semis) return tab;
+  const T = Object.fromEntries(Object.entries(tab.tuning || {}).map(([k, v]) => [Number(k), Number(v)]));
+  const maxf = 17;   // as tabs do app chegam à casa 17 na viola e no violão
+  const notas = (tab.measures || []).flatMap((m) => (m.notes || []).map((n) => T[n[2]] + n[3]));
+  const minP = Math.min(...Object.values(T)), maxP = Math.max(...Object.values(T)) + maxf;
+  let melhor = null;
+  for (const c of [semis, semis - 12, semis + 12]) {
+    if (Math.abs(c) > 12) continue;
+    // nota que sair da extensão do instrumento é dobrada de oitava (conta como penalidade)
+    const ajusta = (p) => { let q = p + c; while (q < minP) q += 12; while (q > maxP) q -= 12; return q; };
+    const dobradas = notas.filter((p) => p + c < minP || p + c > maxP).length;
+    if (dobradas > notas.length * 0.15) continue;
+    const out = JSON.parse(JSON.stringify(tab));
+    let refeitos = dobradas, ok = true, lastPos = null, somaCasas = 0, nCasas = 0;
+    for (const m of out.measures || []) {
+      const grupos = new Map();
+      for (const n of m.notes || []) {
+        const k = `${n[0]}|${info(n).grace ? "g" : "n"}`;
+        if (!grupos.has(k)) grupos.set(k, []);
+        grupos.get(k).push(n);
+      }
+      for (const [k, ns] of [...grupos.entries()].sort((x, y) => parseFloat(x[0]) - parseFloat(y[0]))) {
+        const pitches = ns.map((n) => ajusta(T[n[2]] + n[3]));
+        const frets = ns.map((n, i) => pitches[i] - T[n[2]]);
+        if (frets.every((f) => f >= 0 && f <= maxf) && abertura(frets) <= 4) {
+          ns.forEach((n, i) => { n[3] = frets[i]; });
+        } else {
+          const r = redigitar(pitches, T, maxf, lastPos);
+          if (!r) { ok = false; break; }
+          ns.forEach((n, i) => { n[2] = r.ss[i]; n[3] = r.frets[i]; });
+          refeitos += ns.length;
+        }
+        const pos = posicao(ns.map((n) => n[3]));
+        if (pos != null && !k.endsWith("g")) lastPos = pos;
+        ns.forEach((n) => { somaCasas += n[3]; nCasas++; });
+      }
+      if (!ok) break;
+      m.chords = (m.chords || []).map(([t, nome]) => [t, transporAcorde(nome, c, bemois)]);
+    }
+    if (!ok) continue;
+    const media = nCasas ? somaCasas / nCasas : 0;
+    // prefere o deslocamento mais curto (mantém a região da melodia); casas altas e redigitação pesam
+    const custo = media + 0.5 * Math.max(0, media - 8) + 6 * (refeitos / Math.max(1, nCasas)) + 40 * (dobradas / Math.max(1, notas.length)) + (c === semis ? 0 : 3);
+    if (!melhor || custo < melhor.custo) melhor = { custo, out };
+  }
+  return melhor ? melhor.out : tab;
+}
+
 // { viola, violao, original } — cada uma já normalizada por parseSoloTab (ou null).
-export function soloTabVersoes(song) {
+export function soloTabVersoes(song, semitonsCifra = 0, { bemois = false } = {}) {
   const base = parseSoloTab(song?.solo_tab);
-  if (!base) return { viola: null, violao: null, original: null };
+  if (!base) return { viola: null, violao: null, original: null, transposicao: null };
   const original = tabInstrument(base);
   const outro = original === "viola" ? "violao" : "viola";
   const gravada = song?.[outro === "violao" ? "solo_tab_violao" : "solo_tab_viola"];
   let convertida = null;
   if (gravada && assinatura(gravada) === assinatura(song.solo_tab)) convertida = parseSoloTab(gravada);
   if (!convertida) convertida = parseSoloTab(converterTab(song.solo_tab, outro));
-  return { [original]: base, [outro]: convertida, original };
+  const v = { [original]: base, [outro]: convertida };
+  // o solo segue o tom da cifra (e o ± da tela)
+  const tomSolo = song?.solo_key || song?.main_key;
+  const semis = semitonsSolo(tomSolo, song?.main_key) + (semitonsCifra || 0);
+  let transposicao = null;
+  const norm = ((semis % 12) + 18) % 12 - 6;
+  if (norm !== 0 && tomSolo) {
+    for (const k of ["viola", "violao"]) if (v[k]) v[k] = transporSoloTab(v[k], norm, { bemois });
+    transposicao = { de: tomSolo, para: nomeTom(song.main_key, semitonsCifra || 0, bemois), semitons: norm };
+  }
+  return { ...v, original, transposicao };
 }

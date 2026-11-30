@@ -45,6 +45,8 @@ import {
   semitonesBetween,
   preferFlatsForKey,
   parseKey,
+  ALL_KEYS,
+  ALL_MINOR_KEYS,
 } from "@/utils/transposition";
 
 export default function SongDetails({ song: initialSong, onClose, initialTab = "cifra", onEditandoChange }) {
@@ -1110,7 +1112,11 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                 {showGpImporter && currentUser?.role === 'admin' && (
                   <GpImporter
                     songId={song.id}
-                    onSaved={() => {
+                    onSaved={async () => {
+                      // tablatura nova: o "tom do solo" anterior não vale mais (volta a ser o da cifra)
+                      if (song.solo_key) {
+                        try { await base44.entities.Song.update(song.id, { solo_key: null }); } catch { /* segue */ }
+                      }
                       queryClient.invalidateQueries({ queryKey: ['songs'] });
                       base44.entities.Song.get(song.id).then(updated => setSong(updated));
                     }}
@@ -1146,11 +1152,32 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                         </button>
                       ))}
                       <span className="text-xs text-[#6E6457]">tablatura com {nCordas} cordas{tab.instrument ? '' : ' (reconhecido automaticamente)'}</span>
+                      <span className="text-[#6E6457] ml-3">Tom do solo:</span>
+                      <select
+                        value={song.solo_key || ''}
+                        onChange={async (e) => {
+                          const novoTom = e.target.value || null;
+                          const antes = song.solo_key;
+                          setSong(prev => ({ ...prev, solo_key: novoTom }));
+                          try {
+                            await base44.entities.Song.update(song.id, { solo_key: novoTom });
+                            queryClient.invalidateQueries({ queryKey: ['songs'] });
+                          } catch (err) {
+                            setSong(prev => ({ ...prev, solo_key: antes }));
+                            alert('Não foi possível salvar o tom do solo: ' + (err?.message || err));
+                          }
+                        }}
+                        className="border border-[#D9D2C6] rounded px-2 py-1 text-sm bg-white"
+                        aria-label="Tom em que a tablatura do solo foi escrita"
+                      >
+                        <option value="">mesmo da cifra{song.main_key ? ` (${song.main_key})` : ''}</option>
+                        {[...ALL_KEYS, ...ALL_MINOR_KEYS].map(k => <option key={k} value={k}>{k}</option>)}
+                      </select>
                     </div>
                   );
                 })()}
                 {hasSoloTab && (() => {
-                  const versoes = soloTabVersoes(song);
+                  const versoes = soloTabVersoes(song, semitones, { bemois: useFlats });
                   const escolhido = versoes[instrumentoSolo] ? instrumentoSolo : versoes.original;
                   return (
                     <>
@@ -1173,7 +1200,12 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                           )}
                         </div>
                       )}
-                      <TocarJuntoPlayer soloTab={versoes[escolhido]} meta={{ titulo: song.title, artista: song.artist, tom: song.main_key || song.original_key }} />
+                      {versoes.transposicao && (
+                        <p className="text-xs text-[#6E6457]">
+                          Solo transposto de <strong>{versoes.transposicao.de}</strong> para <strong>{versoes.transposicao.para}</strong> para acompanhar o tom da cifra.
+                        </p>
+                      )}
+                      <TocarJuntoPlayer soloTab={versoes[escolhido]} meta={{ titulo: song.title, artista: song.artist, tom: transposedData.main_key || song.original_key }} />
                     </>
                   );
                 })()}
