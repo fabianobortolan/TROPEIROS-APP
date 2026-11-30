@@ -31,6 +31,7 @@ import AuditPanel from "./AuditPanel";
 import TocarJuntoPlayer from "@/components/TocarJuntoPlayer";
 import GpImporter from "@/components/GpImporter";
 import { parseSoloTab, tabInstrument, tabStrings, soloTabVersoes } from "@/lib/soloTabUtils";
+import SoloEditor from "@/components/songs/SoloEditor";
 import PalcoView from "@/components/palco/PalcoView";
 import { tituloLegivel } from "./SongRow";
 import { ChevronLeft, MoreVertical, MonitorPlay } from "lucide-react";
@@ -52,6 +53,7 @@ import {
 export default function SongDetails({ song: initialSong, onClose, initialTab = "cifra", onEditandoChange }) {
   const [song, setSong] = React.useState(initialSong);
   // Instrumento escolhido para o solo (Tocar junto); lembrado entre músicas
+  const [editandoSolo, setEditandoSolo] = React.useState(false);
   const [instrumentoSolo, setInstrumentoSolo] = React.useState(() => {
     try { return localStorage.getItem('tropeiros.instrumentoSolo') || ''; } catch { return ''; }
   });
@@ -1205,7 +1207,56 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                           Solo transposto de <strong>{versoes.transposicao.de}</strong> para <strong>{versoes.transposicao.para}</strong> para acompanhar o tom da cifra.
                         </p>
                       )}
-                      <TocarJuntoPlayer soloTab={versoes[escolhido]} meta={{ titulo: song.title, artista: song.artist, tom: transposedData.main_key || song.original_key }} />
+                      {currentUser?.role === 'admin' && !editandoSolo && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button type="button" onClick={() => setEditandoSolo(true)}
+                            className="px-3 py-1 rounded-full border border-[#D4AF37] text-sm font-semibold text-[#8B6F47] hover:bg-[#FFFBF0]">
+                            ✎ Editar digitação ({escolhido === 'viola' ? 'viola' : 'violão'})
+                          </button>
+                          {versoes.editadas?.[escolhido] && versoes.editadas[escolhido] !== 'desatualizada' && (
+                            <span className="text-xs text-[#6E6457]">digitação ajustada pelo administrador{versoes.editadas[escolhido] === 'transposta' ? ' (levada para este tom)' : ''}</span>
+                          )}
+                          {versoes.editadas?.[escolhido] === 'desatualizada' && (
+                            <span className="text-xs text-[#B91C1C]">a digitação ajustada não vale mais (a tablatura mudou depois) — usando a automática</span>
+                          )}
+                        </div>
+                      )}
+                      {editandoSolo && currentUser?.role === 'admin' ? (
+                        <SoloEditor
+                          key={`${escolhido}-${versoes.tomAlvo}`}
+                          tab={versoes[escolhido]}
+                          instrumento={escolhido}
+                          tom={versoes.tomAlvo}
+                          temEdicao={!!song.solo_edicoes?.[escolhido]}
+                          onCancelar={() => setEditandoSolo(false)}
+                          onSalvar={async (draft) => {
+                            const novas = { ...(song.solo_edicoes || {}), [escolhido]: { tom: versoes.tomAlvo, tab: draft, data: new Date().toISOString() } };
+                            try {
+                              await base44.entities.Song.update(song.id, { solo_edicoes: novas });
+                              setSong(prev => ({ ...prev, solo_edicoes: novas }));
+                              queryClient.invalidateQueries({ queryKey: ['songs'] });
+                              setEditandoSolo(false);
+                            } catch (err) {
+                              alert('Não foi possível salvar a digitação: ' + (err?.message || err));
+                            }
+                          }}
+                          onRestaurar={async () => {
+                            if (!window.confirm('Voltar à digitação automática deste instrumento? O ajuste feito será descartado.')) return;
+                            const novas = { ...(song.solo_edicoes || {}) };
+                            delete novas[escolhido];
+                            try {
+                              await base44.entities.Song.update(song.id, { solo_edicoes: Object.keys(novas).length ? novas : null });
+                              setSong(prev => ({ ...prev, solo_edicoes: Object.keys(novas).length ? novas : null }));
+                              queryClient.invalidateQueries({ queryKey: ['songs'] });
+                              setEditandoSolo(false);
+                            } catch (err) {
+                              alert('Não foi possível restaurar: ' + (err?.message || err));
+                            }
+                          }}
+                        />
+                      ) : (
+                        <TocarJuntoPlayer soloTab={versoes[escolhido]} meta={{ titulo: song.title, artista: song.artist, tom: transposedData.main_key || song.original_key }} />
+                      )}
                     </>
                   );
                 })()}

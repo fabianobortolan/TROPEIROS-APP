@@ -77,9 +77,9 @@ export function desenharTab(SONG) {
   const BPB = SONG.beatsPerBar, NB = SONG.measures.length, TOTAL = NB * BPB;
 
   const NOTES = [];
-  SONG.measures.forEach((m, mi) => (m.notes || []).forEach(r => {
+  SONG.measures.forEach((m, mi) => (m.notes || []).forEach((r, ni) => {
     const ex = r[4] || {};
-    NOTES.push({ b: mi * BPB + r[0], d: r[1], s: r[2], f: r[3], grace: !!ex.grace, slide: (ex.tech || []).includes('Slide') });
+    NOTES.push({ b: mi * BPB + r[0], d: r[1], s: r[2], f: r[3], grace: !!ex.grace, slide: (ex.tech || []).includes('Slide'), mi, ni });
   }));
   NOTES.sort((a, b) => a.b - b.b || (a.grace === b.grace ? 0 : (a.grace ? -1 : 1)) || a.s - b.s);
   NOTES.forEach((n, i) => n.i = i);
@@ -135,9 +135,9 @@ export function desenharTab(SONG) {
     NOTES.forEach(n => {
       const y = LINE_Y(n.s);
       if (n.grace) { const x = xOf(n.b) - PB * 0.16;
-        p.push(`<g class="n grace" data-i="${n.i}"><rect x="${x - 7}" y="${y - 7}" width="14" height="14" rx="3"/><text x="${x}" y="${y + 4}" text-anchor="middle">${n.f}</text></g>`); return; }
+        p.push(`<g class="n grace" data-i="${n.i}" data-m="${n.mi}" data-k="${n.ni}"><rect x="${x - 7}" y="${y - 7}" width="14" height="14" rx="3"/><text x="${x}" y="${y + 4}" text-anchor="middle">${n.f}</text></g>`); return; }
       const x = xOf(n.b), w = n.f > 9 ? 22 : 14;
-      p.push(`<g class="n" data-i="${n.i}"><rect x="${x - w / 2}" y="${y - 9}" width="${w}" height="18" rx="4"/><text x="${x}" y="${y + 5}" text-anchor="middle">${n.f}</text></g>`);
+      p.push(`<g class="n" data-i="${n.i}" data-m="${n.mi}" data-k="${n.ni}"><rect x="${x - w / 2}" y="${y - 9}" width="${w}" height="18" rx="4"/><text x="${x}" y="${y + 5}" text-anchor="middle">${n.f}</text></g>`);
       if (n.slide) p.push(`<line class="slide" x1="${x + w / 2 + 2}" y1="${y + 5}" x2="${x + w / 2 + 12}" y2="${y - 5}"/>`);
     });
     return p.join('');

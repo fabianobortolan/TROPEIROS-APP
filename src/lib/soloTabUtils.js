@@ -131,6 +131,34 @@ function assinatura(raw) {
 }
 
 // ---------------------------------------------------------------------------
+// Editor de digitação (administrador): posições possíveis para as mesmas notas.
+// Devolve [{ cordas:[...], casas:[...], abertura, posicao }] ordenado pela proximidade de refPos.
+export function alternativasPosicao(pitches, tuning, refPos = null, maxf = 17) {
+  const T = Object.fromEntries(Object.entries(tuning || {}).map(([k, v]) => [Number(k), Number(v)]));
+  const strings = Object.keys(T).map(Number);
+  const out = [];
+  for (const ss of permutations(strings, pitches.length)) {
+    const frets = pitches.map((p, i) => p - T[ss[i]]);
+    if (frets.some((f) => f < 0 || f > maxf) || abertura(frets) > 4) continue;
+    // voz aguda na corda mais aguda (não cruza cordas)
+    const ordem = pitches.map((p, i) => [p, ss[i]]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+    if (ordem.join() !== [...ss].sort((a, b) => a - b).join()) continue;
+    const pos = posicao(frets);
+    out.push({ cordas: ss, casas: frets, abertura: abertura(frets), posicao: pos });
+  }
+  const dist = (o) => (o.posicao == null || refPos == null ? 0 : Math.abs(o.posicao - refPos)) + 0.2 * o.abertura;
+  return out.sort((a, b) => dist(a) - dist(b));
+}
+
+// Assinatura por classe de altura (ignora oitava e digitação) — confere se uma edição ainda é do mesmo solo.
+function assinaturaClasse(raw) {
+  const T = raw?.tuning || {};
+  return (raw?.measures || []).map((m) =>
+    (m.notes || []).map((n) => `${n[0]}:${n[1]}:${(((Number(T[n[2]]) + n[3]) % 12) + 12) % 12}`).sort().join(",")
+  ).join("|");
+}
+
+// ---------------------------------------------------------------------------
 // Transposição do solo: o solo segue o tom da cifra.
 // song.solo_key = tom em que a tablatura foi escrita (vazio = mesmo tom da cifra).
 const NOMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -219,7 +247,7 @@ export function transporSoloTab(tab, semis, { bemois = false } = {}) {
 // { viola, violao, original } — cada uma já normalizada por parseSoloTab (ou null).
 export function soloTabVersoes(song, semitonsCifra = 0, { bemois = false } = {}) {
   const base = parseSoloTab(song?.solo_tab);
-  if (!base) return { viola: null, violao: null, original: null, transposicao: null };
+  if (!base) return { viola: null, violao: null, original: null, transposicao: null, editadas: {}, tomAlvo: null };
   const original = tabInstrument(base);
   const outro = original === "viola" ? "violao" : "viola";
   const gravada = song?.[outro === "violao" ? "solo_tab_violao" : "solo_tab_viola"];
@@ -236,5 +264,18 @@ export function soloTabVersoes(song, semitonsCifra = 0, { bemois = false } = {})
     for (const k of ["viola", "violao"]) if (v[k]) v[k] = transporSoloTab(v[k], norm, { bemois });
     transposicao = { de: tomSolo, para: nomeTom(song.main_key, semitonsCifra || 0, bemois), semitons: norm };
   }
-  return { ...v, original, transposicao };
+  // digitação ajustada pelo administrador (song.solo_edicoes[instrumento] = { tom, tab })
+  const editadas = {};
+  const tomAlvo = nomeTom(song?.main_key, semitonsCifra || 0, bemois);
+  for (const k of ["viola", "violao"]) {
+    const ed = song?.solo_edicoes?.[k];
+    if (!ed?.tab || !v[k]) continue;
+    const tabEd = parseSoloTab(ed.tab);
+    if (!tabEd) continue;
+    const d = semitonsSolo(ed.tom, tomAlvo);
+    const candidato = d ? transporSoloTab(tabEd, d, { bemois }) : tabEd;
+    if (assinaturaClasse(candidato) === assinaturaClasse(v[k])) { v[k] = candidato; editadas[k] = d ? "transposta" : "exata"; }
+    else editadas[k] = "desatualizada";   // a tablatura original mudou depois da edição
+  }
+  return { ...v, original, transposicao, editadas, tomAlvo };
 }
