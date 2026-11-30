@@ -685,7 +685,7 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-48">
                     <DropdownMenuItem onClick={() => setIsEditing(true)}><Edit className="w-4 h-4 mr-2" />Editar música</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => { setActiveTab('tocarjunto'); setTimeout(() => { document.getElementById('cartao-solo')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); soloFileInputRef.current?.click(); }, 300); }}><Upload className="w-4 h-4 mr-2" />{song.solo_pdf_url ? 'Trocar solo (PNG/PDF)' : 'Anexar solo (PNG/PDF)'}</DropdownMenuItem>
+                    {!hasSoloTab && <DropdownMenuItem onClick={() => { setActiveTab('tocarjunto'); setTimeout(() => { document.getElementById('cartao-solo')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); soloFileInputRef.current?.click(); }, 300); }}><Upload className="w-4 h-4 mr-2" />{song.solo_pdf_url ? 'Trocar solo (PNG/PDF)' : 'Anexar solo (PNG/PDF)'}</DropdownMenuItem>}
                     <DropdownMenuItem onClick={handleDeleteSong} disabled={deleteSongMutation.isPending} className="text-red-600"><Trash2 className="w-4 h-4 mr-2" />Excluir música</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -1173,13 +1173,14 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                           )}
                         </div>
                       )}
-                      <TocarJuntoPlayer soloTab={versoes[escolhido]} />
+                      <TocarJuntoPlayer soloTab={versoes[escolhido]} meta={{ titulo: song.title, artista: song.artist, tom: song.main_key || song.original_key }} />
                     </>
                   );
                 })()}
 
                 {/* Solo em imagem/PDF: administrador envia; os demais só veem o que foi anexado */}
-                {(isAdmin || song.solo_pdf_url) && <div id="cartao-solo"><SoloUploadCard
+                {/* com tablatura, o solo sai dela (tela e impressão); a imagem antiga fica só para as apostilas */}
+                {!hasSoloTab && (isAdmin || song.solo_pdf_url) && <div id="cartao-solo"><SoloUploadCard
                   podeEditar={isAdmin}
                   song={song}
                   soloFileInputRef={soloFileInputRef}

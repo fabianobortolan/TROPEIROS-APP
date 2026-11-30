@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 
 /* Player "Tocar junto" — cópia fiel do protótipo do Claude.
    mountTocarJunto(container, solo_tab) monta tudo dentro do container e devolve uma função de limpeza. */
-function mountTocarJunto(root, SONG) {
+function mountTocarJunto(root, SONG, META = {}) {
   const CSS = `
 .tj{--bg:#F7F5F1;--surface:#FFFFFF;--ink:#211B14;--muted:#6E6457;--line:#D9D2C6;--staff:#9C9183;--accent:#9A6410;--accent-ink:#FFFFFF;--accent-weak:rgba(154,100,16,.12);--play:#B23A1E;
   font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;line-height:1.4;color:var(--ink);display:flex;flex-direction:column;gap:8px}
@@ -13,6 +13,8 @@ function mountTocarJunto(root, SONG) {
 .tj .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
 .tj .tabs button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:6px 14px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
 .tj .tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.tj .tabs .printbtn{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--accent);font-weight:700}
+.tj .tabs .printbtn svg{width:16px;height:16px;fill:currentColor}
 .tj .panel{display:flex;flex-direction:column;gap:8px}
 .tj [hidden]{display:none!important}
 .tj .transport{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center}
@@ -68,6 +70,10 @@ function mountTocarJunto(root, SONG) {
   <div class="tabs" role="tablist">
     <button data-r="tab-play" role="tab" aria-selected="true">Tocar junto</button>
     <button data-r="tab-sheet" role="tab" aria-selected="false">Tablatura</button>
+    <button data-r="print" class="printbtn" type="button" aria-label="Imprimir tablatura">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v4H7zM5 9h14a2 2 0 0 1 2 2v6h-4v4H7v-4H3v-6a2 2 0 0 1 2-2zm4 8v2h6v-4H9zm9-5.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>
+      Imprimir
+    </button>
   </div>
   <section class="panel" data-r="p-play">
     <div class="transport">
@@ -202,16 +208,24 @@ function mountTocarJunto(root, SONG) {
 
   /* ---------- tablatura completa ---------- */
   const sheet = $('sheet');
+  // uma linha da partitura com os compassos m0..m1-1, recortada na barra final (sem sobra do próximo compasso)
+  let clipSeq = 0;
+  function linhaSVG(m0, m1, per) {
+    const x0 = m0 === 0 ? 0 : barX(m0) - 8;
+    const fullW = per * BPB * PB + X0 + 16;
+    const xr = barX(m1) + (m1 === NB ? 4 : 1);
+    const id = `tjclip${++clipSeq}`;
+    return { x0, fullW, html: `<defs><clipPath id="${id}"><rect x="${x0}" y="0" width="${xr - x0}" height="${H}"/></clipPath></defs><g clip-path="url(#${id})">${INNER}</g>` };
+  }
   function buildSheet() {
     const per = sheet.clientWidth < 560 ? 2 : 4;
     sheet.innerHTML = '';
     for (let m0 = 0; m0 < NB; m0 += per) {
       const m1 = Math.min(NB, m0 + per);
-      const x0 = m0 === 0 ? 0 : barX(m0) - 8;
-      const fullW = per * BPB * PB + X0 + 16;
+      const { x0, fullW, html } = linhaSVG(m0, m1, per);
       const s = document.createElementNS(SVGNS, 'svg');
       s.setAttribute('viewBox', `${x0} 0 ${fullW} ${H}`); s.setAttribute('preserveAspectRatio', 'xMinYMin meet');
-      s.innerHTML = INNER;
+      s.innerHTML = html;
       s.addEventListener('click', e => {
         const r = s.getBoundingClientRect(); const ux = x0 + (e.clientX - r.left) / r.width * fullW;
         let m = Math.floor((ux - X0) / (BPB * PB)); m = Math.max(m0, Math.min(m1 - 1, m));
@@ -220,6 +234,47 @@ function mountTocarJunto(root, SONG) {
       sheet.appendChild(s);
     }
     lastOn = new Set(); updateLoopBand();
+  }
+
+  /* ---------- impressão ---------- */
+  function imprimir() {
+    const per = BPB >= 6 ? 3 : 4;
+    const linhas = [];
+    for (let m0 = 0; m0 < NB; m0 += per) {
+      const { x0, fullW, html } = linhaSVG(m0, Math.min(NB, m0 + per), per);
+      linhas.push(`<svg viewBox="${x0} 0 ${fullW} ${H}" preserveAspectRatio="xMinYMin meet" xmlns="${SVGNS}">${html}</svg>`);
+    }
+    const info = [
+      `${instrLabel} — ${tuningName}`,
+      META.tom ? `Tom ${esc(META.tom)}` : '',
+      `Compasso ${SONG.time}`, `${SONG.bpm} BPM`,
+    ].filter(Boolean).join(' · ');
+    const box = document.createElement('div');
+    box.id = 'tj-print';
+    box.innerHTML = `<style>${CSS}
+@media screen{#tj-print{display:none}}
+@media print{
+  @page{size:A4;margin:14mm 12mm}
+  body>*:not(#tj-print){display:none!important}
+  #tj-print{display:block;color:#000}
+  #tj-print .tj{--surface:#fff;--ink:#000;--staff:#777;--muted:#555}
+  #tj-print h1{font:700 20px Georgia,serif;margin:0 0 2px}
+  #tj-print .sub{font:13px system-ui,sans-serif;color:#444;margin:0 0 4px}
+  #tj-print .info{font:12px system-ui,sans-serif;color:#444;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid #bbb}
+  #tj-print .sheet{border:0;padding:0;gap:10px}
+  #tj-print svg{width:100%;height:auto;display:block;break-inside:avoid;page-break-inside:avoid}
+  #tj-print .loopband{display:none}
+  #tj-print .rodape{font:10px system-ui,sans-serif;color:#888;margin-top:12px;text-align:right}
+}</style>
+<h1>${esc(META.titulo || 'Solo')}</h1>
+${META.artista ? `<p class="sub">${esc(META.artista)}</p>` : ''}
+<p class="info">${info}</p>
+<div class="tj"><div class="sheet">${linhas.join('')}</div></div>
+<p class="rodape">Tropeiros do Bebedouro</p>`;
+    document.body.appendChild(box);
+    const limpar = () => { box.remove(); window.removeEventListener('afterprint', limpar); };
+    window.addEventListener('afterprint', limpar);
+    setTimeout(() => { window.print(); setTimeout(() => { if (document.body.contains(box)) limpar(); }, 60000); }, 50);
   }
 
   /* ---------- som ---------- */
@@ -449,6 +504,7 @@ function mountTocarJunto(root, SONG) {
   }
   on($('tab-play'), 'click', () => showTab('play'));
   on($('tab-sheet'), 'click', () => showTab('sheet'));
+  on($('print'), 'click', () => { pause(); imprimir(); });
   on(window, 'resize', () => { if (!$('p-sheet').hidden) buildSheet(); });
 
   /* ---------- quadro a quadro (sem estado do React) ---------- */
@@ -489,12 +545,12 @@ function mountTocarJunto(root, SONG) {
   };
 }
 
-export default function TocarJuntoPlayer({ soloTab }) {
+export default function TocarJuntoPlayer({ soloTab, meta }) {
   const ref = useRef(null);
   const key = soloTab ? JSON.stringify(soloTab) : "";
   useEffect(() => {
     if (!ref.current || !soloTab || !soloTab.measures) return;
-    const destroy = mountTocarJunto(ref.current, soloTab);
+    const destroy = mountTocarJunto(ref.current, soloTab, meta || {});
     return destroy;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
