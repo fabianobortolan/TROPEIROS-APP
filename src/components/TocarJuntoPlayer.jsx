@@ -162,10 +162,10 @@ export function desenharTab(SONG) {
 }
 
 /* Tablatura pronta para documentos impressos (apostilas): estilo + linhas de 4 compassos (3 se 6+ tempos). */
-export function tabParaImpressaoHTML(SONG) {
+export function tabParaImpressaoHTML(SONG, { porLinha } = {}) {
   if (!SONG || !Array.isArray(SONG.measures) || !SONG.measures.length) return "";
   const d = desenharTab(SONG);
-  const per = d.BPB >= 6 ? 3 : 4;
+  const per = porLinha || (d.BPB >= 6 ? 3 : 4);
   const linhas = [];
   for (let m0 = 0; m0 < d.NB; m0 += per) {
     const { x0, fullW, html } = d.linhaSVG(m0, Math.min(d.NB, m0 + per), per);

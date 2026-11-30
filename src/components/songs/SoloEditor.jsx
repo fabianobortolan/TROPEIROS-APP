@@ -17,7 +17,14 @@ export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar,
   const nomeCorda = instrumento === "viola" ? "par" : "corda";
   const alterado = historico.length > 0;
 
-  const html = useMemo(() => tabParaImpressaoHTML(draft), [draft]);
+  // no celular, menos compassos por linha = notas maiores para o dedo
+  const [estreito, setEstreito] = useState(() => typeof window !== "undefined" && window.innerWidth < 700);
+  useEffect(() => {
+    const f = () => setEstreito(window.innerWidth < 700);
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
+  const html = useMemo(() => tabParaImpressaoHTML(draft, { porLinha: estreito ? 2 : 4 }), [draft, estreito]);
 
   // destaca as notas selecionadas
   useEffect(() => {
@@ -73,13 +80,14 @@ export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar,
       <div className="flex flex-wrap items-center gap-2">
         <strong className="text-[#5a3e28]">Editar digitação</strong>
         <span className="text-xs text-[#6E6457]">
-          {instrumento === "viola" ? "Viola" : "Violão"} · tom {tom} — clique numa nota e escolha outra posição. As notas e o ritmo não mudam.
+          {instrumento === "viola" ? "Viola" : "Violão"} · tom {tom} — toque (ou clique) numa nota e escolha outra posição. As notas e o ritmo não mudam.
         </span>
       </div>
 
-      <style>{`.tj-editor .n{cursor:pointer}.tj-editor .n.tj-sel rect{fill:#FDE68A;stroke:#B45309;stroke-width:2}.tj-editor .n:hover rect{stroke:#D4AF37;stroke-width:2}`}</style>
+      <style>{`.tj-editor .n{cursor:pointer}.tj-editor .n rect{stroke:transparent;stroke-width:16px;paint-order:stroke}.tj-editor .n.tj-sel rect{fill:#FDE68A;stroke:#B45309;stroke-width:3px}.tj-editor .n:hover rect{fill:#FEF3C7}`}</style>
       <div ref={boxRef} className="tj-editor overflow-x-auto" onClick={clicar} dangerouslySetInnerHTML={{ __html: html }} />
 
+      <div className="sticky bottom-0 z-20 -mx-3 -mb-3 px-3 pt-2 pb-3 bg-[#FFFBF0] border-t-2 border-[#D4AF37] shadow-[0_-4px_12px_rgba(0,0,0,0.08)] space-y-2 rounded-b-xl">
       {sel ? (
         <div className="space-y-2">
           <div className="text-sm text-[#5a3e28]">
@@ -101,7 +109,7 @@ export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar,
           </div>
         </div>
       ) : (
-        <div className="text-sm text-[#6E6457]">Clique numa nota da tablatura para ver as outras posições.</div>
+        <div className="text-sm text-[#6E6457]">Toque numa nota da tablatura para ver as outras posições.</div>
       )}
 
       <div className="flex flex-wrap gap-2 pt-1">
@@ -116,6 +124,7 @@ export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar,
           <button type="button" onClick={onRestaurar}
             className="px-4 py-2 rounded-lg border border-[#B91C1C] text-[#B91C1C] ml-auto">Voltar à digitação automática</button>
         )}
+      </div>
       </div>
     </div>
   );
