@@ -30,7 +30,7 @@ import CifraAlertBadge from "./CifraAlertBadge";
 import AuditPanel from "./AuditPanel";
 import TocarJuntoPlayer from "@/components/TocarJuntoPlayer";
 import GpImporter from "@/components/GpImporter";
-import { parseSoloTab, tabInstrument, tabStrings, soloTabVersoes } from "@/lib/soloTabUtils";
+import { parseSoloTab, tabInstrument, tabStrings, soloTabVersoes, aplicarCorrecoes } from "@/lib/soloTabUtils";
 import SoloEditor from "@/components/songs/SoloEditor";
 import PalcoView from "@/components/palco/PalcoView";
 import { tituloLegivel } from "./SongRow";
@@ -1229,11 +1229,24 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                           tom={versoes.tomAlvo}
                           temEdicao={!!song.solo_edicoes?.[escolhido]}
                           onCancelar={() => setEditandoSolo(false)}
-                          onSalvar={async (draft) => {
-                            const novas = { ...(song.solo_edicoes || {}), [escolhido]: { tom: versoes.tomAlvo, tab: draft, data: new Date().toISOString() } };
+                          onSalvar={async (draft, correcoes = {}) => {
+                            const agora = new Date().toISOString();
+                            const novas = { ...(song.solo_edicoes || {}), [escolhido]: { tom: versoes.tomAlvo, tab: draft, data: agora } };
+                            const patch = { solo_edicoes: novas };
+                            if (Object.keys(correcoes).length) {
+                              // nota corrigida: vai para a tablatura original (todas as versões derivam dela)
+                              patch.solo_tab = aplicarCorrecoes(song.solo_tab, correcoes);
+                              patch.solo_tab_anterior = { tab: song.solo_tab, data: agora };
+                              // a versão convertida gravada fica desatualizada: o app gera de novo
+                              patch.solo_tab_violao = null;
+                              patch.solo_tab_viola = null;
+                              // o ajuste de digitação do outro instrumento recebe a mesma correção
+                              const outro = escolhido === 'viola' ? 'violao' : 'viola';
+                              if (novas[outro]?.tab) novas[outro] = { ...novas[outro], tab: aplicarCorrecoes(novas[outro].tab, correcoes) };
+                            }
                             try {
-                              await base44.entities.Song.update(song.id, { solo_edicoes: novas });
-                              setSong(prev => ({ ...prev, solo_edicoes: novas }));
+                              await base44.entities.Song.update(song.id, patch);
+                              setSong(prev => ({ ...prev, ...patch }));
                               queryClient.invalidateQueries({ queryKey: ['songs'] });
                               setEditandoSolo(false);
                             } catch (err) {

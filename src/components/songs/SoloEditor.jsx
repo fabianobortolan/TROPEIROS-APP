@@ -7,9 +7,12 @@ import { alternativasPosicao } from "@/lib/soloTabUtils";
  * Clica-se numa nota e escolhe-se outra posição para a MESMA altura (ou o mesmo par de notas,
  * em terças/sextas). Ritmo e notas não mudam; só corda e casa.
  */
+const NOMES_NOTA = ["Dó", "Dó#", "Ré", "Ré#", "Mi", "Fá", "Fá#", "Sol", "Sol#", "Lá", "Lá#", "Si"];
+
 export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar, onCancelar, onRestaurar }) {
   const [draft, setDraft] = useState(() => JSON.parse(JSON.stringify(tab)));
-  const [historico, setHistorico] = useState([]);
+  const [historico, setHistorico] = useState([]);       // [{ draft, correcoes }]
+  const [correcoes, setCorrecoes] = useState({});        // "m:k" -> semitons (nota corrigida)
   const [sel, setSel] = useState(null);          // { m, ks: [índices das notas no compasso] }
   const [salvando, setSalvando] = useState(false);
   const boxRef = useRef(null);
@@ -63,16 +66,39 @@ export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar,
   }, [sel, draft, T]);
 
   const aplicar = (o) => {
-    setHistorico((h) => [...h, draft]);
+    setHistorico((h) => [...h, { draft, correcoes }]);
     const novo = JSON.parse(JSON.stringify(draft));
     sel.ks.forEach((k, i) => { novo.measures[sel.m].notes[k][2] = o.cordas[i]; novo.measures[sel.m].notes[k][3] = o.casas[i]; });
     setDraft(novo);
   };
-  const desfazer = () => { setHistorico((h) => { if (!h.length) return h; setDraft(h[h.length - 1]); return h.slice(0, -1); }); };
+  // corrigir a NOTA (muda a altura): mesma corda, outra casa
+  const corrigir = (k, novaCasa) => {
+    const nota = draft.measures[sel.m].notes[k];
+    const casa = Math.max(0, Math.min(17, Math.round(Number(novaCasa))));
+    if (!Number.isFinite(casa) || casa === nota[3]) return;
+    setHistorico((h) => [...h, { draft, correcoes }]);
+    const novo = JSON.parse(JSON.stringify(draft));
+    novo.measures[sel.m].notes[k][3] = casa;
+    setDraft(novo);
+    const chave = `${sel.m}:${k}`;
+    setCorrecoes((c) => {
+      const d = (c[chave] || 0) + (casa - nota[3]);
+      const n = { ...c }; if (d) n[chave] = d; else delete n[chave];
+      return n;
+    });
+  };
+  const desfazer = () => {
+    setHistorico((h) => {
+      if (!h.length) return h;
+      const ult = h[h.length - 1]; setDraft(ult.draft); setCorrecoes(ult.correcoes);
+      return h.slice(0, -1);
+    });
+  };
+  const nCorrecoes = Object.keys(correcoes).length;
 
   const salvar = async () => {
     setSalvando(true);
-    try { await onSalvar(draft); } finally { setSalvando(false); }
+    try { await onSalvar(draft, correcoes); } finally { setSalvando(false); }
   };
 
   return (
@@ -94,6 +120,7 @@ export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar,
             Compasso {sel.m + 1}: {opcoes.length > 1 ? "escolha a posição" : "não há outra posição tocável para esta nota"}
           </div>
           <div className="flex flex-wrap gap-2">
+            {opcoes.length === 0 && null}
             {opcoes.map((o, i) => (
               <button
                 key={i}
@@ -107,11 +134,35 @@ export default function SoloEditor({ tab, instrumento, tom, temEdicao, onSalvar,
               </button>
             ))}
           </div>
+          <div className="border-t border-[#E8DCC0] pt-2 space-y-1.5">
+            <div className="text-sm text-[#5a3e28]"><strong>Corrigir nota</strong> <span className="text-xs text-[#6E6457]">(se a nota estiver errada — muda a nota em todas as versões)</span></div>
+            {sel.ks.map((k) => {
+              const n = draft.measures[sel.m].notes[k];
+              const altura = T[n[2]] + n[3];
+              return (
+                <div key={k} className="flex items-center gap-2 text-sm">
+                  <span className="w-16 text-[#6E6457]">{nomeCorda} {n[2]}</span>
+                  <button type="button" aria-label="Uma casa abaixo" onClick={() => corrigir(k, n[3] - 1)} disabled={n[3] <= 0}
+                    className="w-9 h-9 rounded-lg border border-[#D9D2C6] bg-white text-lg font-bold disabled:opacity-40">−</button>
+                  <input type="number" min={0} max={17} value={n[3]} inputMode="numeric"
+                    onChange={(e) => corrigir(k, e.target.value)}
+                    className="w-14 h-9 text-center border border-[#D9D2C6] rounded-lg" aria-label="Casa" />
+                  <button type="button" aria-label="Uma casa acima" onClick={() => corrigir(k, n[3] + 1)} disabled={n[3] >= 17}
+                    className="w-9 h-9 rounded-lg border border-[#D9D2C6] bg-white text-lg font-bold disabled:opacity-40">+</button>
+                  <span className="text-[#5a3e28]">casa {n[3]} = <strong>{NOMES_NOTA[((altura % 12) + 12) % 12]}</strong></span>
+                  {correcoes[`${sel.m}:${k}`] ? <span className="text-xs text-[#B45309]">corrigida</span> : null}
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : (
         <div className="text-sm text-[#6E6457]">Toque numa nota da tablatura para ver as outras posições.</div>
       )}
 
+      {nCorrecoes > 0 && (
+        <div className="text-xs text-[#B45309]">{nCorrecoes} nota(s) corrigida(s) — ao salvar, a correção vai para a tablatura original (viola, violão, todos os tons, impressão e apostilas).</div>
+      )}
       <div className="flex flex-wrap gap-2 pt-1">
         <button type="button" onClick={salvar} disabled={!alterado || salvando}
           className="px-4 py-2 rounded-lg bg-[#8B6F47] text-white font-semibold disabled:opacity-50">

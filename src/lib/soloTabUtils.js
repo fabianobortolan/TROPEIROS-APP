@@ -150,6 +150,25 @@ export function alternativasPosicao(pitches, tuning, refPos = null, maxf = 17) {
   return out.sort((a, b) => dist(a) - dist(b));
 }
 
+// Aplica correções de nota ({"compasso:nota": semitons}) numa tablatura (mesma ordem de notas).
+// Mantém a corda quando a casa nova cabe (0–17); senão, usa a corda mais próxima onde caiba.
+export function aplicarCorrecoes(raw, correcoes) {
+  if (!raw || !correcoes || !Object.keys(correcoes).length) return raw;
+  const out = JSON.parse(JSON.stringify(raw));
+  const T = Object.fromEntries(Object.entries(out.tuning || {}).map(([k, v]) => [Number(k), Number(v)]));
+  for (const [chave, delta] of Object.entries(correcoes)) {
+    const [m, k] = chave.split(":").map(Number);
+    const n = out.measures?.[m]?.notes?.[k];
+    if (!n || !delta) continue;
+    const p = T[n[2]] + n[3] + delta;
+    if (p - T[n[2]] >= 0 && p - T[n[2]] <= 17) { n[3] = p - T[n[2]]; continue; }
+    const s = Object.keys(T).map(Number).filter((c) => p - T[c] >= 0 && p - T[c] <= 17)
+      .sort((a, b) => Math.abs(a - n[2]) - Math.abs(b - n[2]))[0];
+    if (s != null) { n[2] = s; n[3] = p - T[s]; }
+  }
+  return out;
+}
+
 // Assinatura por classe de altura (ignora oitava e digitação) — confere se uma edição ainda é do mesmo solo.
 function assinaturaClasse(raw) {
   const T = raw?.tuning || {};
