@@ -30,7 +30,7 @@ import CifraAlertBadge from "./CifraAlertBadge";
 import AuditPanel from "./AuditPanel";
 import TocarJuntoPlayer from "@/components/TocarJuntoPlayer";
 import GpImporter from "@/components/GpImporter";
-import { parseSoloTab, tabInstrument, tabStrings } from "@/lib/soloTabUtils";
+import { parseSoloTab, tabInstrument, tabStrings, soloTabVersoes } from "@/lib/soloTabUtils";
 import PalcoView from "@/components/palco/PalcoView";
 import { tituloLegivel } from "./SongRow";
 import { ChevronLeft, MoreVertical, MonitorPlay } from "lucide-react";
@@ -49,6 +49,14 @@ import {
 
 export default function SongDetails({ song: initialSong, onClose, initialTab = "cifra", onEditandoChange }) {
   const [song, setSong] = React.useState(initialSong);
+  // Instrumento escolhido para o solo (Tocar junto); lembrado entre músicas
+  const [instrumentoSolo, setInstrumentoSolo] = React.useState(() => {
+    try { return localStorage.getItem('tropeiros.instrumentoSolo') || ''; } catch { return ''; }
+  });
+  const escolherInstrumentoSolo = (v) => {
+    setInstrumentoSolo(v);
+    try { localStorage.setItem('tropeiros.instrumentoSolo', v); } catch { /* sem armazenamento */ }
+  };
 
   // Sincroniza se o prop externo mudar (ex: outro componente atualiza)
   React.useEffect(() => {
@@ -1126,7 +1134,7 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                   };
                   return (
                     <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="text-[#6E6457]">Instrumento:</span>
+                      <span className="text-[#6E6457]">Tablatura original:</span>
                       {[['viola', 'Viola caipira'], ['violao', 'Violão']].map(([v, label]) => (
                         <button
                           key={v}
@@ -1141,7 +1149,34 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                     </div>
                   );
                 })()}
-                {hasSoloTab && <TocarJuntoPlayer soloTab={parseSoloTab(song.solo_tab)} />}
+                {hasSoloTab && (() => {
+                  const versoes = soloTabVersoes(song);
+                  const escolhido = versoes[instrumentoSolo] ? instrumentoSolo : versoes.original;
+                  return (
+                    <>
+                      {versoes.viola && versoes.violao && (
+                        <div className="flex flex-wrap items-center gap-2 text-sm">
+                          <span className="text-[#6E6457]">Solo para:</span>
+                          {[['viola', 'Viola'], ['violao', 'Violão']].map(([v, label]) => (
+                            <button
+                              key={v}
+                              type="button"
+                              onClick={() => escolherInstrumentoSolo(v)}
+                              aria-pressed={escolhido === v}
+                              className={`px-3 py-1 rounded-full border text-sm font-semibold ${escolhido === v ? 'bg-[#8B6F47] border-[#8B6F47] text-white' : 'border-[#D9D2C6] text-[#211B14] hover:border-[#8B6F47]'}`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                          {escolhido !== versoes.original && (
+                            <span className="text-xs text-[#6E6457]">adaptado da versão de {versoes.original === 'viola' ? 'viola' : 'violão'}</span>
+                          )}
+                        </div>
+                      )}
+                      <TocarJuntoPlayer soloTab={versoes[escolhido]} />
+                    </>
+                  );
+                })()}
 
                 {/* Solo em imagem/PDF: administrador envia; os demais só veem o que foi anexado */}
                 {(isAdmin || song.solo_pdf_url) && <div id="cartao-solo"><SoloUploadCard
