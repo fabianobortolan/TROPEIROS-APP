@@ -1108,17 +1108,14 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                     className="border-[#8B6F47] text-[#8B6F47] hover:bg-[#8B6F47] hover:text-white"
                   >
                     <Upload className="w-4 h-4 mr-2" />
-                    {showGpImporter ? 'Fechar importador' : 'Importar .gp'}
+                    {showGpImporter ? 'Fechar importador' : 'Importar .gp / MusicXML'}
                   </Button>
                 )}
                 {showGpImporter && currentUser?.role === 'admin' && (
                   <GpImporter
                     songId={song.id}
                     onSaved={async () => {
-                      // tablatura nova: o "tom do solo" anterior não vale mais (volta a ser o da cifra)
-                      if (song.solo_key) {
-                        try { await base44.entities.Song.update(song.id, { solo_key: null }); } catch { /* segue */ }
-                      }
+                      // o importador já grava o tom do solo e limpa versões/ajustes da tablatura anterior
                       queryClient.invalidateQueries({ queryKey: ['songs'] });
                       base44.entities.Song.get(song.id).then(updated => setSong(updated));
                     }}
