@@ -2,7 +2,7 @@
 // Mesmo processo do musicxml_para_tab.py do projeto: pauta de cima = melodia (nota de cima + 2ª voz
 // em terça/sexta quando o arquivo traz), ligaduras somadas, oitava que cabe na viola e digitação
 // pelo perfil dos Tropeiros (terças nos pares 1-2, sextas nos pares 1-3, casas 0–10, pouca mudança de posição).
-import { alternativasPosicao } from "@/lib/soloTabUtils";
+import { digitarAlturas } from "@/lib/soloTabUtils";
 
 const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const VIOLA = { 1: 64, 2: 59, 3: 56, 4: 52, 5: 47 };
@@ -121,46 +121,14 @@ export function detectarTom(eventos, fifths = 0) {
   return best ? nomes[best.t] + (best.menor ? "m" : "") : null;
 }
 
-// ---------------------------------------------------------------- digitação (Viterbi)
-const CASA = { 5: 0, 3: 0.1, 7: 0.15, 0: 0.2, 2: 0.2, 4: 0.2, 6: 0.3, 8: 0.35, 9: 0.45, 10: 0.5, 1: 0.5 };
-const custoCasa = (f) => CASA[f] ?? 0.6 + 0.15 * Math.max(0, f - 10);
-function custoForma(o, intervalo) {
-  if (o.cordas.length < 2) return 0;
-  const [a, b] = o.cordas; const [fa, fb] = o.casas;
-  const pref = { 3: [[1, 2, 2], [2, 3, 0], [3, 4, 1]], 4: [[1, 2, 1], [2, 3, -1], [3, 4, 0]], 8: [[1, 3, 0]], 9: [[1, 3, -1]] }[intervalo] || [];
-  for (let k = 0; k < pref.length; k++) {
-    const [pa, pb, d] = pref[k];
-    if (b - a === pb - pa && fb - fa === d) return 0.1 * k + (a === pa ? 0 : 0.25);
-  }
-  return 1;
-}
+// ---------------------------------------------------------------- digitação
 function digitar(melo, desloc) {
-  const seq = melo.map((e) => {
-    const alt = e.alturas.map((p) => p + desloc);
-    return alternativasPosicao(alt, VIOLA, null, 15).map((o) => ({
-      ...o, custo: o.casas.reduce((s, f) => s + custoCasa(f), 0) + custoForma(o, alt[0] - (alt[1] ?? alt[0])),
-    }));
-  });
-  if (seq.some((s) => !s.length)) return null;
-  let V = seq[0].map((o) => o.custo); const B = [];
-  for (let i = 1; i < seq.length; i++) {
-    const linha = [], br = [];
-    for (const o of seq[i]) {
-      let melhor = Infinity, bi = 0;
-      seq[i - 1].forEach((q, j) => {
-        let c = V[j];
-        if (o.posicao != null && q.posicao != null) c += 0.35 * Math.abs(o.posicao - q.posicao);
-        if (melo[i].alturas[0] === melo[i - 1].alturas[0] && o.cordas[0] !== q.cordas[0]) c += 0.5;
-        if (c < melhor) { melhor = c; bi = j; }
-      });
-      linha.push(melhor + o.custo); br.push(bi);
-    }
-    V = linha; B.push(br);
-  }
-  let k = V.indexOf(Math.min(...V)); const caminho = [k];
-  for (let i = B.length - 1; i >= 0; i--) { k = B[i][k]; caminho.push(k); }
-  caminho.reverse();
-  return { custo: Math.min(...V) / seq.length, escolha: caminho.map((c, i) => seq[i][c]) };
+  const eventos = melo.map((e) => ({ alturas: e.alturas.map((p) => p + desloc) }));
+  // na faixa normal da viola (casa 15); a função compartilhada vai até 17 só quando precisa
+  const escolha = digitarAlturas(eventos, VIOLA, 15);
+  if (!escolha) return null;
+  const media = escolha.reduce((x, o) => x + o.custo, 0) / escolha.length;
+  return { custo: media, escolha };
 }
 
 // ---------------------------------------------------------------- conversão

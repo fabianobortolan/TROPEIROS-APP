@@ -29,8 +29,10 @@ export function tabStrings(tab) {
   return ks.length ? Math.max(...ks) : 5;
 }
 export function tabInstrument(tab) {
+  // 6 ou mais cordas é violão (inclusive de 7 cordas), mesmo que o campo diga outra coisa
+  if (tabStrings(tab) >= 6) return "violao";
   if (tab?.instrument === "viola" || tab?.instrument === "violao") return tab.instrument;
-  return tabStrings(tab) >= 6 ? "violao" : "viola";
+  return "viola";
 }
 
 // ---------------------------------------------------------------------------
@@ -80,11 +82,102 @@ function sameTuning(a, b) {
   return ka.length === kb.length && kb.every((k) => Number(a[k]) === b[k]);
 }
 
+// ---------------------------------------------------------------------------
+// Digitação a partir das alturas (qualquer afinação de origem), pelo perfil dos Tropeiros.
+const CASA_PREF = { 5: 0, 3: 0.1, 7: 0.15, 0: 0.2, 2: 0.2, 4: 0.2, 6: 0.3, 8: 0.35, 9: 0.45, 10: 0.5, 1: 0.5 };
+const custoCasa = (f) => CASA_PREF[f] ?? 0.6 + 0.15 * Math.max(0, f - 10);
+function custoForma(o, intervalo, viola) {
+  if (o.cordas.length < 2) return 0;
+  if (o.cordas.length > 2 || !viola) return 0.15 * o.abertura + 0.3 * (Math.max(...o.cordas) - Math.min(...o.cordas) - (o.cordas.length - 1));
+  const [a, b] = o.cordas; const [fa, fb] = o.casas;
+  const pref = { 3: [[1, 2, 2], [2, 3, 0], [3, 4, 1]], 4: [[1, 2, 1], [2, 3, -1], [3, 4, 0]], 8: [[1, 3, 0]], 9: [[1, 3, -1]] }[intervalo] || [];
+  for (let k = 0; k < pref.length; k++) {
+    const [pa, pb, d] = pref[k];
+    if (b - a === pb - pa && fb - fa === d) return 0.1 * k + (a === pa ? 0 : 0.25);
+  }
+  return 1;
+}
+// eventos: [{ alturas: [aguda, ...] }] → [{ cordas, casas }] na mesma ordem das alturas; null se impossível
+export function digitarAlturas(eventos, tuning, maxf = 17) {
+  const T = Object.fromEntries(Object.entries(tuning).map(([k, v]) => [Number(k), Number(v)]));
+  const viola = Object.keys(T).length === 5;
+  const seq = eventos.map((e) => {
+    let ops = alternativasPosicao(e.alturas, T, null, maxf);
+    if (!ops.length) {
+      // sem forma "limpa" (abertura > 4 etc.): aceita qualquer combinação de cordas distintas
+      ops = permutations(Object.keys(T).map(Number), e.alturas.length)
+        .map((ss) => ({ cordas: ss, casas: e.alturas.map((p, i) => p - T[ss[i]]) }))
+        .filter((o) => o.casas.every((f) => f >= 0 && f <= maxf))
+        .map((o) => ({ ...o, abertura: abertura(o.casas), posicao: posicao(o.casas), forcada: true }));
+    }
+    return ops.map((o) => ({ ...o, custo: o.casas.reduce((x, f) => x + custoCasa(f), 0) + custoForma(o, e.alturas[0] - (e.alturas[1] ?? e.alturas[0]), viola) + (o.forcada ? 2 + o.abertura : 0) }));
+  });
+  if (seq.some((x) => !x.length)) return null;
+  let V = seq[0].map((o) => o.custo); const B = [];
+  for (let i = 1; i < seq.length; i++) {
+    const linha = [], br = [];
+    for (const o of seq[i]) {
+      let melhor = Infinity, bi = 0;
+      seq[i - 1].forEach((q, j) => {
+        let c = V[j];
+        if (o.posicao != null && q.posicao != null) c += 0.35 * Math.abs(o.posicao - q.posicao);
+        if (eventos[i].alturas[0] === eventos[i - 1].alturas[0] && o.cordas[0] !== q.cordas[0]) c += 0.5;
+        if (c < melhor) { melhor = c; bi = j; }
+      });
+      linha.push(melhor + o.custo); br.push(bi);
+    }
+    V = linha; B.push(br);
+  }
+  let k = V.indexOf(Math.min(...V)); const caminho = [k];
+  for (let i = B.length - 1; i >= 0; i--) { k = B[i][k]; caminho.push(k); }
+  caminho.reverse();
+  return caminho.map((c, i) => seq[i][c]);
+}
+
+// Refaz a tablatura em viola (cebolão Mi) ou violão (padrão) a partir das alturas, vinda de qualquer
+// afinação (violão de 7 cordas, drop D...). Notas fora da extensão sobem/descem uma oitava.
+// Mantém a ordem das notas (as correções do editor dependem dela).
+export function redigitarPorAltura(raw, destino) {
+  if (!raw || !Array.isArray(raw.measures)) return null;
+  const DE = Object.fromEntries(Object.entries(raw.tuning || {}).map(([k, v]) => [Number(k), Number(v)]));
+  const PARA = destino === "violao" ? VIOLAO : VIOLA;
+  const maxf = 17;
+  const minP = Math.min(...Object.values(PARA)), maxP = Math.max(...Object.values(PARA)) + maxf;
+  const dobra = (p) => { while (p < minP) p += 12; while (p > maxP) p -= 12; return p; };
+  const out = JSON.parse(JSON.stringify(raw));
+  out.tuning = { ...PARA };
+  out.instrument = destino;
+  out.octavePairs = destino === "viola" ? [3, 4, 5] : [];
+  const grupos = [];
+  out.measures.forEach((m) => {
+    const g = new Map();
+    (m.notes || []).forEach((n) => {
+      const k = `${n[0]}|${info(n).grace ? 0 : 1}`;
+      if (!g.has(k)) g.set(k, []);
+      g.get(k).push(n);
+    });
+    [...g.entries()].sort((a, b) => parseFloat(a[0]) - parseFloat(b[0]) || a[0].localeCompare(b[0])).forEach(([, ns]) => grupos.push(ns));
+  });
+  const eventos = grupos.map((ns) => {
+    const alt = ns.map((n) => dobra(DE[n[2]] + n[3]));
+    // duas notas iguais no mesmo ataque (uníssono) ficam uma oitava acima na de cima
+    for (let i = 1; i < alt.length; i++) if (alt.slice(0, i).includes(alt[i])) alt[i] = dobra(alt[i] + 12);
+    const ordem = alt.map((p, i) => [p, i]).sort((a, b) => b[0] - a[0]);
+    return { ns, ordem, alturas: ordem.map(([p]) => p) };
+  });
+  const escolha = digitarAlturas(eventos, PARA, maxf);
+  if (!escolha) return null;
+  eventos.forEach((e, i) => {
+    e.ordem.forEach(([, idx], j) => { e.ns[idx][2] = escolha[i].cordas[j]; e.ns[idx][3] = escolha[i].casas[j]; });
+  });
+  return out;
+}
+
 // Converte a tab para o outro instrumento; devolve null se não for possível.
 export function converterTab(raw, destino) {
   if (!raw || !Array.isArray(raw.measures)) return null;
   const DE = destino === "violao" ? VIOLA : VIOLAO, PARA = destino === "violao" ? VIOLAO : VIOLA;
-  if (!sameTuning(raw.tuning, DE)) return null;
+  if (!sameTuning(raw.tuning, DE)) return redigitarPorAltura(raw, destino);
   const maxf = destino === "violao" ? 17 : 15;
   const out = JSON.parse(JSON.stringify(raw));
   out.tuning = Object.fromEntries(Object.entries(PARA).map(([k, v]) => [k, v]));
@@ -265,9 +358,11 @@ export function transporSoloTab(tab, semis, { bemois = false } = {}) {
 
 // { viola, violao, original } — cada uma já normalizada por parseSoloTab (ou null).
 export function soloTabVersoes(song, semitonsCifra = 0, { bemois = false } = {}) {
-  const base = parseSoloTab(song?.solo_tab);
+  let base = parseSoloTab(song?.solo_tab);
   if (!base) return { viola: null, violao: null, original: null, transposicao: null, editadas: {}, tomAlvo: null };
   const original = tabInstrument(base);
+  // afinação fora do padrão (violão de 7 cordas, drop D...): mostra na afinação padrão do instrumento
+  if (!sameTuning(base.tuning, original === "viola" ? VIOLA : VIOLAO)) base = parseSoloTab(redigitarPorAltura(song.solo_tab, original)) || base;
   const outro = original === "viola" ? "violao" : "viola";
   const gravada = song?.[outro === "violao" ? "solo_tab_violao" : "solo_tab_viola"];
   let convertida = null;
