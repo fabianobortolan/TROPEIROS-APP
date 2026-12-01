@@ -32,6 +32,7 @@ import TocarJuntoPlayer from "@/components/TocarJuntoPlayer";
 import GpImporter from "@/components/GpImporter";
 import { parseSoloTab, tabInstrument, tabStrings, soloTabVersoes, aplicarCorrecoes } from "@/lib/soloTabUtils";
 import SoloEditor from "@/components/songs/SoloEditor";
+import { issuesAcordesSolo } from "@/lib/conferenciaSoloAcordes";
 import PalcoView from "@/components/palco/PalcoView";
 import { tituloLegivel } from "./SongRow";
 import { ChevronLeft, MoreVertical, MonitorPlay } from "lucide-react";
@@ -1218,6 +1219,22 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                           )}
                         </div>
                       )}
+                      {currentUser?.role === 'admin' && (() => {
+                        let avisos = [];
+                        try { avisos = issuesAcordesSolo(song); } catch { avisos = []; }
+                        const ignorados = song.validation_ignored || [];
+                        avisos = avisos.filter((a) => !ignorados.some((ig) => ig.type === a.type && ig.line == null));
+                        if (!avisos.length) return null;
+                        return (
+                          <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-[#5C4A1E] space-y-1" role="status">
+                            <p className="font-semibold flex items-center gap-1"><AlertTriangle className="w-4 h-4 text-amber-600" /> Conferência do solo (só o administrador vê)</p>
+                            {avisos.map((a, i) => <p key={i} className="text-xs leading-snug">{a.message}</p>)}
+                            <button type="button" onClick={() => setActiveTab('auditoria')} className="text-xs font-semibold text-[#8B6F47] underline">
+                              Abrir na Auditoria (para corrigir ou marcar como conferido)
+                            </button>
+                          </div>
+                        );
+                      })()}
                       {editandoSolo && currentUser?.role === 'admin' ? (
                         <SoloEditor
                           key={`${escolhido}-${versoes.tomAlvo}`}

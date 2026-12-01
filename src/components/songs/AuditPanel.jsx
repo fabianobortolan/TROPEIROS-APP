@@ -41,6 +41,8 @@ const TYPE_LABELS = {
   custom_cifra_desatualizada: "Cifra da apostila desatualizada",
   original_key_incoerente: "Tom original incoerente",
   tonica_ausente: "Tônica ausente",
+  solo_acordes: "Solo × intro (acordes)",
+  solo_notas_acordes: "Solo: notas × acordes",
   duplicata: "Possível duplicata",
 };
 

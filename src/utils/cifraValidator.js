@@ -32,6 +32,8 @@
 // 15) customCifra da apostila desatualizada em relação à cifra original.
 // 16) Duplicatas possíveis (mesmo título + artista) — via findDuplicateSongs.
 
+import { issuesAcordesSolo } from "@/lib/conferenciaSoloAcordes";
+
 const SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 const NOTE_INDEX = {
@@ -850,6 +852,11 @@ export function validarCifra(song, options = {}) {
       });
     }
   }
+
+  // --- Solo (Tocar junto): acordes da tablatura × introdução da cifra ---
+  try {
+    if (song?.solo_tab) issues.push(...issuesAcordesSolo(song));
+  } catch (e) { /* conferência do solo nunca derruba a auditoria */ }
 
   // --- Ordena por severidade e calcula severidade/nota final ---
   const SEV_RANK = { alto: 0, medio: 1, baixo: 2, info: 3 };
