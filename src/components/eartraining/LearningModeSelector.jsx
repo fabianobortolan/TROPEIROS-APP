@@ -1,5 +1,5 @@
 import React from 'react';
-import { Ear, BookOpen, Zap, ChevronRight, Piano, ArrowUpDown, Music, LibraryBig, GitCompare, Waves, KeyRound, Guitar } from 'lucide-react';
+import { Layers, Ear, BookOpen, Zap, ChevronRight, Piano, ArrowUpDown, Music, LibraryBig, GitCompare, Waves, KeyRound, Guitar } from 'lucide-react';
 
 const modes = [
   {
@@ -41,6 +41,16 @@ const modes = [
     border: 'border-violet-700/50',
     badge: 'Essencial',
     badgeColor: 'bg-violet-700 text-violet-100',
+  },
+  {
+    id: 'montar',
+    icon: Layers,
+    title: 'Montar Progressões',
+    description: 'Escolha o tom, veja o campo harmônico por função, ouça cada acorde na viola e monte sua progressão com levada.',
+    color: 'from-yellow-900/60 to-amber-800/40',
+    border: 'border-yellow-600/60',
+    badge: 'Novo',
+    badgeColor: 'bg-yellow-600 text-yellow-50',
   },
   {
     id: 'cadencia',

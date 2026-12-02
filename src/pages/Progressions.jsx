@@ -868,6 +868,10 @@ export default function Progressions() {
             Progressões Harmônicas
           </h1>
           <p className="text-[#A68A64]">Banco de progressões para identificação automática</p>
+          <a href="/HarmonicEarTraining?modo=montar"
+            className="inline-flex items-center gap-2 mt-3 px-4 py-2 rounded-xl bg-[#8B6F47] text-white text-sm font-semibold hover:bg-[#6F5838]">
+            <Music className="w-4 h-4" /> Montar a minha progressão
+          </a>
         </motion.div>
 
         {/* Tabs de navegação */}

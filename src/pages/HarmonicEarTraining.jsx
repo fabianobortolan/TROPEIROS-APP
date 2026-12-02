@@ -11,12 +11,15 @@ import SongFocusedPractice from '../components/eartraining/SongFocusedPractice';
 import ScaleTrainer from '../components/eartraining/ScaleTrainer';
 import KeyIdentifier from '../components/eartraining/KeyIdentifier';
 import ImprovisationTrainer from '../components/eartraining/ImprovisationTrainer';
+import MontadorProgressoes from '../components/eartraining/MontadorProgressoes';
 
 export default function HarmonicEarTraining() {
   const [songs, setSongs] = useState([]);
   const [progressions, setProgressions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState(null); // null | 'aprender' | 'praticar' | 'desafio'
+  const [mode, setMode] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('modo') || null; } catch { return null; }
+  }); // null | 'aprender' | 'praticar' | 'desafio'
 
   useEffect(() => {
     async function load() {
@@ -84,6 +87,9 @@ export default function HarmonicEarTraining() {
         )}
         {mode === 'tom' && (
           <KeyIdentifier onBack={() => setMode(null)} />
+        )}
+        {mode === 'montar' && (
+          <MontadorProgressoes onBack={() => setMode(null)} />
         )}
         {mode === 'improvisacao' && (
           <ImprovisationTrainer onBack={() => setMode(null)} />
