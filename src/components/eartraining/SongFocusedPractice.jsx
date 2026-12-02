@@ -1,3 +1,4 @@
+import { chaveNome } from './useExerciseEngine';
 import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import { ArrowLeft, Search, Music2, Play, Square, ChevronRight, RefreshCw, CheckCircle, XCircle, Shuffle } from 'lucide-react';
 import { useChordAudio } from './useChordAudio';
@@ -17,13 +18,14 @@ function shuffleArray(arr) {
 function SongSelector({ songs, onSelect, onBack }) {
   const [search, setSearch] = useState('');
 
+  const nomeadas = (s) => (s.progressions || []).filter(p => p.chords?.length >= 2 && p.progression_name).length;
   const filtered = songs
-    .filter(s => s.progressions?.length > 0)
+    .filter(s => nomeadas(s) > 0)
     .filter(s => {
       const q = search.toLowerCase();
       return !q || s.title?.toLowerCase().includes(q) || s.artist?.toLowerCase().includes(q);
     })
-    .slice(0, 50);
+    .sort((a, b) => (a.title || '').localeCompare(b.title || '', 'pt-BR'));
 
   return (
     <div className="space-y-4">
@@ -68,7 +70,7 @@ function SongSelector({ songs, onSelect, onBack }) {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs bg-[#8B6F47]/30 text-[#D4AF37] px-2 py-0.5 rounded-full">
-                    {song.progressions.length} progressões
+                    {nomeadas(song)} {nomeadas(song) === 1 ? 'progressão' : 'progressões'}
                   </span>
                   <ChevronRight className="w-4 h-4 text-stone-600 group-hover:text-[#D4AF37] transition-colors" />
                 </div>
@@ -102,21 +104,17 @@ function FocusedSession({ song, selectedProgressions, progressions, onBack, onCh
   }, [selectedProgressions, song]);
 
   // Pool de distratores: outros nomes de progressões
+  // Pool de distratores: nomes únicos (grafias diferentes contam como um só)
   const distractorPool = React.useMemo(() => {
-    const names = new Set(exercises.map(e => e.progressionName));
-    progressions?.forEach(p => { if (p.name) names.add(p.name); });
-    return [...names];
+    const names = new Map();
+    progressions?.forEach(p => { if (p.name) names.set(chaveNome(p.name), p.name); });
+    exercises.forEach(e => { if (!names.has(chaveNome(e.progressionName))) names.set(chaveNome(e.progressionName), e.progressionName); });
+    return [...names.values()];
   }, [exercises, progressions]);
 
   function generateOptions(correctName) {
-    const others = distractorPool.filter(n => n !== correctName);
+    const others = distractorPool.filter(n => chaveNome(n) !== chaveNome(correctName));
     const picks = shuffleArray(others).slice(0, 3);
-    const fallbacks = ['Harmônica', 'Quadradinho', 'Progressão Terra', 'Dois Acordes'];
-    let fi = 0;
-    while (picks.length < 3 && fi < fallbacks.length) {
-      const fb = fallbacks[fi++];
-      if (!picks.includes(fb) && fb !== correctName) picks.push(fb);
-    }
     return shuffleArray([correctName, ...picks]);
   }
 
@@ -260,6 +258,10 @@ function FocusedSession({ song, selectedProgressions, progressions, onBack, onCh
 
         {/* Botões de áudio */}
         <div className="flex flex-col gap-2">
+          <button onClick={handlePlay}
+            className={`flex items-center justify-center gap-2 w-full py-3 rounded-xl font-semibold text-sm transition-colors ${isPlaying ? 'bg-teal-700 text-white' : 'bg-[#8B6F47] hover:bg-[#A68A64] text-white'}`}>
+            {isPlaying ? <><Square className="w-4 h-4" /> Parar</> : <><Play className="w-4 h-4" /> {playCount > 0 ? 'Ouvir de novo' : 'Ouvir a progressão'}</>}
+          </button>
           {current.playbackUrl && (
             <PlaybackSections
               ref={playbackRef}

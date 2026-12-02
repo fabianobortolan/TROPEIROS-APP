@@ -19,6 +19,18 @@ const MINOR_SCALE_INTERVALS = [0, 2, 3, 5, 7, 8, 10];
 // Notas MIDI de referência (C4 = 60)
 const NOTE_MIDI = { C: 60, 'C#': 61, D: 62, 'D#': 63, E: 64, F: 65, 'F#': 66, G: 67, 'G#': 68, A: 69, 'A#': 70, B: 71 };
 
+// Nome do tom como se escreve na prática (Si♭ menor, não Lá# menor)
+const BEMOL = { 'C#': 'Ré♭', 'D#': 'Mi♭', 'G#': 'Lá♭', 'A#': 'Si♭' };
+const BEMOL_MENOR = { 'D#': 'Mi♭', 'A#': 'Si♭' };
+function nomeTom(key, mode) {
+  if (mode === 'minor') return (BEMOL_MENOR[key] || KEY_NAMES_PT[key]) + ' menor';
+  return (BEMOL[key] || KEY_NAMES_PT[key]) + ' maior';
+}
+
+// Nota de referência (Dó central): sem ela, achar o tom exigiria ouvido absoluto
+const REF_MIDI = 60;
+const REF_SEG = 1.6; // tempo da referência + pausa antes da cadência
+
 function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
@@ -61,12 +73,12 @@ function generateQuestion(usedKeys = []) {
 
   // Gera 4 opções: resposta correta + 3 distratores
   const correct = key + (mode === 'minor' ? 'm' : '');
-  const correctLabel = KEY_NAMES_PT[key] + (mode === 'minor' ? ' menor' : ' maior');
+  const correctLabel = nomeTom(key, mode);
 
   const distractors = shuffleArray(
     ALL_KEYS
       .filter(k => k !== key)
-      .map(k => ({ value: k + (mode === 'minor' ? 'm' : ''), label: KEY_NAMES_PT[k] + (mode === 'minor' ? ' menor' : ' maior') }))
+      .map(k => ({ value: k + (mode === 'minor' ? 'm' : ''), label: nomeTom(k, mode) }))
   ).slice(0, 3);
 
   const options = shuffleArray([
@@ -85,6 +97,16 @@ export default function KeyIdentifier({ onBack }) {
   const [playingMode, setPlayingMode] = useState(null); // 'harmonic' | 'melodic'
   const [listenMode, setListenMode] = useState('harmonic'); // modo padrão de escuta
   const [showHint, setShowHint] = useState(false);
+  const [comReferencia, setComReferencia] = useState(true);
+
+  // Toca o Dó de referência; devolve quanto atrasar a cadência (segundos)
+  function tocarReferencia(inicio) {
+    if (!comReferencia) return 0;
+    const ref = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.02, decay: 0.2, sustain: 0.6, release: 0.6 }, volume: -6 }).toDestination();
+    ref.triggerAttackRelease(midiToFreq(REF_MIDI), 0.9, inicio);
+    setTimeout(() => ref.dispose(), (REF_SEG + 1) * 1000);
+    return REF_SEG;
+  }
   const usedRef = useRef([]);
 
   const isAnswered = selected !== null;
@@ -109,12 +131,13 @@ export default function KeyIdentifier({ onBack }) {
     }).toDestination();
 
     const allChords = getAllChords();
-    const now = Tone.now();
+    const now = Tone.now() + 0.05;
+    const atraso = tocarReferencia(now);
     allChords.forEach((chord, i) => {
-      synth.triggerAttackRelease(chord.notes, '2n', now + i * 1.2);
+      synth.triggerAttackRelease(chord.notes, '2n', now + atraso + i * 1.2);
     });
 
-    const totalDuration = allChords.length * 1.2 * 1000 + 1500;
+    const totalDuration = (atraso + allChords.length * 1.2) * 1000 + 1500;
     setTimeout(() => { synth.dispose(); setPlaying(false); setPlayingMode(null); }, totalDuration);
   }
 
@@ -134,8 +157,8 @@ export default function KeyIdentifier({ onBack }) {
     const allChords = getAllChords();
     const noteStep = 0.28; // tempo entre cada nota do arpejo
     const chordGap = 0.2;  // pausa entre acordes
-    const now = Tone.now();
-    let t = now;
+    const now = Tone.now() + 0.05;
+    let t = now + tocarReferencia(now);
 
     allChords.forEach((chord) => {
       chord.notes.forEach((freq) => {
@@ -233,6 +256,11 @@ export default function KeyIdentifier({ onBack }) {
           </button>
         </div>
 
+        <label className="flex items-center justify-center gap-2 text-xs text-stone-300">
+          <input type="checkbox" checked={comReferencia} onChange={(e) => setComReferencia(e.target.checked)} className="accent-teal-500" />
+          Tocar antes a nota Dó de referência
+        </label>
+
         {/* Botões de Play */}
         <div className="flex justify-center gap-3">
           <button
@@ -271,7 +299,7 @@ export default function KeyIdentifier({ onBack }) {
         </button>
         {showHint && (
           <div className="bg-yellow-900/30 border border-yellow-700/40 rounded-xl p-3 text-xs text-yellow-200 leading-relaxed">
-            💡 <strong>Técnica:</strong> O acorde I soa como "lar" — você se sente em repouso. O IV tem uma sensação de "saída suave" e o V cria tensão que "quer voltar" para o I. Preste atenção na nota mais grave de cada acorde.
+            💡 <strong>Técnica:</strong> O acorde I soa como "lar" — você se sente em repouso. O IV tem uma sensação de "saída suave" e o V cria tensão que "quer voltar" para o I. Preste atenção na nota mais grave de cada acorde. Compare a tônica com o Dó de referência: quantas notas acima (ou abaixo) ela está?
           </div>
         )}
       </div>
@@ -312,8 +340,8 @@ export default function KeyIdentifier({ onBack }) {
             }
             <p className="text-stone-400 text-xs mt-0.5">
               {question.mode === 'major'
-                ? `Tom Maior: o I (${KEY_NAMES_PT[question.key]}) soa brilhante e estável`
-                : `Tom Menor: o i (${KEY_NAMES_PT[question.key]}) soa sombrio e melancólico`
+                ? `Tom Maior: o I (${question.correctLabel.replace(' maior', '')}) soa brilhante e estável`
+                : `Tom Menor: o i (${question.correctLabel.replace(' menor', '')}) soa sombrio e melancólico`
               }
             </p>
           </div>

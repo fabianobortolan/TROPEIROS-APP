@@ -10,62 +10,108 @@ function saveCustomNames(data) {
   localStorage.setItem('learn_custom_names', JSON.stringify(data));
 }
 
-// Progressões mais comuns para aprender
+// Progressões mais comuns para aprender — com os MESMOS nomes do catálogo do
+// app (tela Progressões), que são os cobrados no Praticar e no Desafio.
+// Em ordem de frequência nas músicas da biblioteca. Tom de Sol (bom p/ viola).
 const LEARN_PROGRESSIONS = [
   {
-    name: 'Progressão Terra (I-IV-V-I)',
+    name: 'RAIZ (I-IV-V-I)',
     pattern: 'I-IV-V-I',
-    description: 'A progressão mais usada no sertanejo. Base de quase toda música caipira.',
-    example: 'Usada em centenas de músicas como "Chico Mineiro" e clássicos do sertanejo raiz.',
-    chords: ['C', 'F', 'G', 'C'],
-    key: 'C',
-    tip: 'Sinta a tensão no V (Sol) que resolve no I (Dó). Essa tensão-resolução é o coração do sertanejo.',
+    description: 'A mais presente na biblioteca: mais da metade das seções das músicas usa a Raiz.',
+    example: 'Base da moda de viola, do pagode e da toada: sai de casa (I), passeia (IV), cria tensão (V) e volta.',
+    chords: ['G', 'C', 'D7', 'G'],
+    key: 'G',
+    tip: 'Ouça o V7 (Ré com sétima) “pedindo” para voltar ao Sol. Essa tensão-resolução é o coração do sertanejo.',
     color: 'from-green-900/60 to-green-800/40',
     border: 'border-green-700/50',
   },
   {
-    name: 'Progressão do Amor (I-V-IV-I)',
-    pattern: 'I-V-IV-I',
-    description: 'Variação clássica, muito usada em versos e refrões românticos.',
-    example: 'Muito comum no sertanejo universitário e romântico dos anos 90.',
-    chords: ['C', 'G', 'F', 'C'],
-    key: 'C',
-    tip: 'Compare com I-IV-V-I: a ordem do IV e V está invertida, dando um sabor diferente.',
-    color: 'from-pink-900/60 to-pink-800/40',
-    border: 'border-pink-700/50',
+    name: 'TERRA (I-V-I)',
+    pattern: 'I-V-I',
+    description: 'Só tônica e dominante: a segunda mais comum na biblioteca.',
+    example: 'Muito usada em introduções, versos de moda e toadas simples.',
+    chords: ['G', 'D7', 'G'],
+    key: 'G',
+    tip: 'Concentre-se no contraste: o Sol é repouso, o Ré com sétima é tensão.',
+    color: 'from-amber-900/60 to-amber-800/40',
+    border: 'border-amber-700/50',
   },
   {
-    name: 'Progressão Circular (I-VI-IV-V)',
-    pattern: 'I-VI-IV-V',
-    description: 'A "progressão pop". Usada em baladas e músicas sentimentais.',
-    example: 'Presente em imensos hits de todos os gêneros, inclusive sertanejo moderno.',
-    chords: ['C', 'Am', 'F', 'G'],
-    key: 'C',
-    tip: 'O VIm (Lá menor) dá aquele toque melancólico antes do IV e V.',
+    name: 'CHÃO (I-IV-I)',
+    pattern: 'I-IV-I',
+    description: 'Tônica e subdominante, sem a dominante: um “vai e volta” mais suave.',
+    example: 'Comum em passagens e finais de verso.',
+    chords: ['G', 'C', 'G'],
+    key: 'G',
+    tip: 'Compare com a Terra: o IV (Dó) afasta sem criar a tensão forte do V.',
+    color: 'from-lime-900/60 to-lime-800/40',
+    border: 'border-lime-700/50',
+  },
+  {
+    name: 'CADÊNCIA PREPARATÓRIA (ii-V-I)',
+    pattern: 'ii-V-I',
+    description: 'O ii (menor) prepara o V, que resolve no I.',
+    example: 'Aparece antes de chegar na tônica, principalmente em refrões.',
+    chords: ['Am', 'D7', 'G'],
+    key: 'G',
+    tip: 'Ouça a “escada”: Lá menor → Ré com sétima → Sol.',
+    color: 'from-sky-900/60 to-sky-800/40',
+    border: 'border-sky-700/50',
+  },
+  {
+    name: 'BOMBADONA (I-V-vi-IV)',
+    pattern: 'I-V-vi-IV',
+    description: 'A “progressão pop”, muito usada no sertanejo romântico e moderno.',
+    example: 'Presente em grande parte dos sucessos dos anos 2000 para cá.',
+    chords: ['G', 'D', 'Em', 'C'],
+    key: 'G',
+    tip: 'O vi (Mi menor) dá o toque melancólico no meio do caminho.',
     color: 'from-purple-900/60 to-purple-800/40',
     border: 'border-purple-700/50',
   },
   {
-    name: 'Progressão Saudade (I-VIm-IIm-V)',
-    pattern: 'I-VI-II-V',
-    description: 'Progressão jazzística com muito sentimento. Usada em boleros e baiões.',
-    example: 'Muito presente em músicas com influência de bolero e música brasileira mais sofisticada.',
-    chords: ['C', 'Am', 'Dm', 'G'],
-    key: 'C',
-    tip: 'Quatro acordes que "giram" de volta ao início. Ouça o movimento descendente nas notas.',
+    name: 'QUADRADINHO (I-vi-ii-V)',
+    pattern: 'I-vi-ii-V',
+    description: 'Quatro acordes que “giram” e voltam ao início.',
+    example: 'Comum em boleros, guarânias e no sertanejo romântico.',
+    chords: ['G', 'Em', 'Am', 'D7'],
+    key: 'G',
+    tip: 'Ouça o baixo descendo e o V7 no final puxando de volta para o Sol.',
     color: 'from-orange-900/60 to-orange-800/40',
     border: 'border-orange-700/50',
   },
   {
-    name: 'Dois Acordes (I-V)',
-    pattern: 'I-V',
-    description: 'A progressão mais simples. Tensão e resolução na forma mais pura.',
-    example: 'Base de muitas intros de modas de viola e toadas simples.',
-    chords: ['C', 'G'],
-    key: 'C',
-    tip: 'Concentre-se no contraste entre o repouso (I) e a tensão (V).',
+    name: 'CANÇÃO (I-ii-IV-V)',
+    pattern: 'I-ii-IV-V',
+    description: 'Sobe pelos graus até a dominante.',
+    example: 'Comum em músicas de andamento médio, guarânias e canções.',
+    chords: ['G', 'Am', 'C', 'D7'],
+    key: 'G',
+    tip: 'Sinta a sensação de “subida” até o Ré com sétima.',
+    color: 'from-pink-900/60 to-pink-800/40',
+    border: 'border-pink-700/50',
+  },
+  {
+    name: 'CICLO DAS QUINTAS (iii-vi-ii-V-I)',
+    pattern: 'iii-vi-ii-V-I',
+    description: 'Cada acorde prepara o seguinte, descendo em quintas até a tônica.',
+    example: 'Muito usado em finais e passagens mais elaboradas.',
+    chords: ['Bm', 'Em', 'Am', 'D7', 'G'],
+    key: 'G',
+    tip: 'Ouça como cada acorde “cai” no próximo até chegar em casa.',
     color: 'from-teal-900/60 to-teal-800/40',
     border: 'border-teal-700/50',
+  },
+  {
+    name: 'RAIZ MENOR (i-iv-V-i)',
+    pattern: 'i-iv-V-i',
+    description: 'A Raiz no tom menor: o V continua maior (com sétima) para resolver.',
+    example: 'Comum em modas tristes e guarânias em tom menor.',
+    chords: ['Em', 'Am', 'B7', 'Em'],
+    key: 'Em',
+    tip: 'Repare no B7 (maior) dentro de um tom menor: é ele que dá a força da volta.',
+    color: 'from-slate-800/60 to-slate-700/40',
+    border: 'border-slate-600/50',
   },
 ];
 
@@ -79,7 +125,7 @@ export default function LearnMode({ onBack }) {
   const { playProgression, stop } = useChordAudio();
 
   const prog = LEARN_PROGRESSIONS[currentIdx];
-  const progId = `prog_${currentIdx}`;
+  const progId = `v2_${currentIdx}`; // v2: lista nova (nomes do catálogo)
   const displayName = customNames[progId] ?? prog.name;
 
   const startEdit = () => { setEditName(displayName); setEditing(true); };
@@ -183,7 +229,7 @@ export default function LearnMode({ onBack }) {
 
         {/* Acordes visuais */}
         <div className="bg-black/30 rounded-xl p-4">
-          <p className="text-stone-400 text-xs mb-3 uppercase tracking-wider">Acordes em {prog.key} maior:</p>
+          <p className="text-stone-400 text-xs mb-3 uppercase tracking-wider">Acordes em {prog.key.endsWith('m') ? `${prog.key.slice(0, -1)} menor` : `${prog.key} maior`}:</p>
           <div className="flex gap-2 flex-wrap">
             {prog.chords.map((chord, i) => (
               <div key={i} className="flex flex-col items-center">

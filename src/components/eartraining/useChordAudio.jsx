@@ -145,7 +145,9 @@ export function useChordAudio() {
    * Toca uma progressão sintetizada.
    * Cada acorde é construído calculando os intervalos corretos.
    */
-  const playProgression = useCallback(async (chords, bpm = 80, beatsPerMeasure = 4) => {
+  // 2 tempos por acorde (mesma conta de getProgressionDuration, para o
+  // botão não "apagar" com o som ainda tocando)
+  const playProgression = useCallback(async (chords, bpm = 80, beatsPerMeasure = 2) => {
     await Tone.start();
     const synth = getSynth();
     synth.releaseAll();
@@ -207,10 +209,10 @@ export function useChordAudio() {
     return (chords.length * chordDuration + 0.5) * 1000;
   }, [getSynth]);
 
-  const getProgressionDuration = useCallback((chords, bpm = 80) => {
+  const getProgressionDuration = useCallback((chords, bpm = 80, beatsPerMeasure = 2) => {
     const beatDuration = 60 / bpm;
-    const chordDuration = beatDuration * 2;
-    return (chords.length * chordDuration + 0.5) * 1000;
+    const chordDuration = beatDuration * beatsPerMeasure;
+    return (chords.length * chordDuration + 0.15 + 1.8) * 1000; // + início + "cauda" do som
   }, []);
 
   const getPlaybackDuration = useCallback((chords, bpm = 80, beatsPerMeasure = 4) => {

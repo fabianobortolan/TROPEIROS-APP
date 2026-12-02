@@ -21,9 +21,12 @@ function isChordOnlyLine(line) {
   if (!trimmed) return false;
   // Tablatura
   if (/^[eBGDAe]\|/.test(trimmed)) return true;
-  const tokens = trimmed.split(/\s+/);
+  // Símbolos de repetição/compasso (%, |, -, x2, (2x), ...) não contam como letra
+  const neutro = /^(%+|\|+|-+|\.+|x\d+|\(?\d+x\)?|\(?x\d+\)?|:\|\|?|\|\|?:)$/i;
+  const tokens = trimmed.split(/\s+/).filter(t => !neutro.test(t));
+  if (tokens.length === 0) return true;
   // Token de acorde: começa com A-G, pode ter #/b, sufixo m/maj/dim/aug/sus/add, número, baixo
-  const chordRegex = /^[A-G][#b]?(m|maj|min|dim|aug|sus|add|°|ø)?(\d{0,2})(\/[A-G][#b]?)?(\(.*\))?$/;
+  const chordRegex = /^[A-G][#b]?(m|maj|min|dim|aug|sus|add|°|ø|7M)?(\d{0,2})(M)?(\/[A-G][#b]?)?(\(.*\))?$/;
   const chordCount = tokens.filter(t => chordRegex.test(t)).length;
   return chordCount / tokens.length >= 0.65;
 }
@@ -94,21 +97,29 @@ function extractLyricSnippet(cifraText, sectionName) {
   return lyricLines.length > 0 ? lyricLines.slice(0, 3).join('\n') : null;
 }
 
-// Extrai exercícios das músicas agrupados por música, mantendo ordem original das seções
-function extractFromSongs(songs) {
-  // Agrupa por música: cada música vira um grupo de progressões em sequência
-  const groups = [];
+// Nome "normalizado" (sem acento/maiúsculas) para comparar grafias diferentes
+export const chaveNome = (n) => (n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
+const chavePadrao = (p) => (p || '').replace(/[\s–—-]+/g, '-').trim().toUpperCase();
+
+// Grafia oficial = a do catálogo de Progressões (se existir)
+function grafiaOficial(progressions) {
+  const m = new Map();
+  progressions?.forEach(p => { if (p.name) m.set(chaveNome(p.name), p.name); });
+  return (n) => m.get(chaveNome(n)) || (n || '').trim();
+}
+
+// Extrai exercícios das músicas
+function extractFromSongs(songs, oficial) {
+  const porNome = new Map(); // nome normalizado -> exercícios
   songs.forEach(song => {
     if (!song.progressions?.length) return;
-    const songExercises = [];
-    song.progressions.forEach(prog => {
+    song.progressions.forEach((prog, i) => {
       if (!prog.chords?.length || prog.chords.length < 2) return;
-      const name = (prog.progression_name || '').trim();
+      const name = oficial((prog.progression_name || '').trim());
       if (!name) return;
-
       const lyricSnippet = extractLyricSnippet(song.cifra_text, prog.section);
-      songExercises.push({
-        id: `song-${song.id}-${prog.section}`,
+      const ex = {
+        id: `song-${song.id}-${prog.section}-${i}`,
         chords: prog.chords,
         key: prog.key || song.main_key || 'C',
         section: prog.section,
@@ -123,46 +134,55 @@ function extractFromSongs(songs) {
         sourceType: 'song',
         correctAnswer: name,
         lyricSnippet,
-      });
+      };
+      const k = chaveNome(name);
+      if (!porNome.has(k)) porNome.set(k, []);
+      porNome.get(k).push(ex);
     });
-    if (songExercises.length > 0) groups.push(songExercises);
   });
 
-  // Embaralha a ordem das músicas, mas mantém a ordem das seções dentro de cada música
-  const shuffledGroups = shuffleArray(groups);
-  return shuffledGroups.flat();
+  // Ordem equilibrada: alterna entre as progressões (uma de cada vez), para que
+  // a resposta não seja quase sempre "Raiz" ou "Terra" (chutar não compensa)
+  const filas = shuffleArray([...porNome.values()].map(l => shuffleArray(l)));
+  const out = [];
+  let resta = true;
+  while (resta) {
+    resta = false;
+    for (const f of shuffleArray(filas)) {
+      if (f.length) { out.push(f.shift()); resta = true; }
+    }
+  }
+  return out;
 }
 
 export function useExerciseEngine(songs, progressions) {
-  const allExercises = useMemo(() => {
-    return extractFromSongs(songs || []);
-  }, [songs]);
+  const oficial = useMemo(() => grafiaOficial(progressions), [progressions]);
 
-  // Pool de distratores: nomes únicos que aparecem nas músicas + banco de Progressions
-  // Garante que a resposta correta sempre exista no pool
+  const allExercises = useMemo(() => {
+    return extractFromSongs(songs || [], oficial);
+  }, [songs, oficial]);
+
+  // Pool de distratores: nomes únicos (sem repetir grafias) do catálogo + músicas
   const progressionPool = useMemo(() => {
     const pool = new Map();
-
-    // Nomes do banco de Progressions (com padrão)
     progressions?.forEach(p => {
-      if (p.name) pool.set(p.name, { progressionName: p.name, pattern: p.pattern || '' });
+      if (p.name) pool.set(chaveNome(p.name), { progressionName: p.name, pattern: p.pattern || '' });
     });
-
-    // Nomes que aparecem nas músicas da biblioteca (com padrão/notas da progressão)
     songs?.forEach(song => {
       song.progressions?.forEach(prog => {
-        const name = (prog.progression_name || '').trim();
-        if (name && !pool.has(name)) {
-          pool.set(name, { progressionName: name, pattern: prog.pattern || prog.notes || '' });
+        const name = oficial((prog.progression_name || '').trim());
+        if (name && !pool.has(chaveNome(name))) {
+          pool.set(chaveNome(name), { progressionName: name, pattern: prog.pattern || prog.notes || '' });
         }
       });
     });
-
     return [...pool.values()];
-  }, [progressions, songs]);
+  }, [progressions, songs, oficial]);
 
   function generateOptions(exercise, count = 4) {
     const correctName = exercise.correctAnswer;
+    const kCorreta = chaveNome(correctName);
+    const padraoCorreto = chavePadrao(progressionPool.find(p => chaveNome(p.progressionName) === kCorreta)?.pattern);
 
     const correct = {
       value: correctName,
@@ -170,23 +190,16 @@ export function useExerciseEngine(songs, progressions) {
       pattern: exercise.pattern || '',
     };
 
-    // Distratores: outros nomes do pool que não são a resposta correta
-    const candidates = progressionPool.filter(p => p.progressionName !== correctName);
+    // Distratores: outros nomes, nunca a mesma progressão com outra grafia
+    // nem uma progressão de padrão idêntico (seriam duas respostas certas)
+    const candidates = progressionPool.filter(p =>
+      chaveNome(p.progressionName) !== kCorreta &&
+      !(padraoCorreto && padraoCorreto !== 'N/A' && chavePadrao(p.pattern) === padraoCorreto));
     const distractors = shuffleArray(candidates).slice(0, count - 1);
-
-    // Garante pelo menos 3 distratores com fallback genérico se necessário
-    const fallbacks = ['Harmônica', 'Raiz', 'Quadradinho', 'Dois Acordes', 'Cadência'].filter(f => f !== correctName);
-    let fi = 0;
-    while (distractors.length < count - 1 && fi < fallbacks.length) {
-      const fb = fallbacks[fi++];
-      if (!distractors.find(d => d.progressionName === fb)) {
-        distractors.push({ value: fb, progressionName: fb, pattern: '' });
-      }
-    }
 
     return shuffleArray([
       correct,
-      ...distractors.slice(0, count - 1).map(d => ({ value: d.progressionName, progressionName: d.progressionName, pattern: d.pattern })),
+      ...distractors.map(d => ({ value: d.progressionName, progressionName: d.progressionName, pattern: d.pattern })),
     ]);
   }
 
