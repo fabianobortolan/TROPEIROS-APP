@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import * as Tone from 'tone';
+import { tocar, batida, paraMidi } from '@/lib/somViola';
 import { ChevronLeft, Play, RotateCcw, CheckCircle2, XCircle, Volume2, Lightbulb, Music2, AlignJustify } from 'lucide-react';
 
 // Todas as tonalidades maiores e menores
@@ -99,13 +99,9 @@ export default function KeyIdentifier({ onBack }) {
   const [showHint, setShowHint] = useState(false);
   const [comReferencia, setComReferencia] = useState(true);
 
-  // Toca o Dó de referência; devolve quanto atrasar a cadência (segundos)
-  function tocarReferencia(inicio) {
-    if (!comReferencia) return 0;
-    const ref = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.02, decay: 0.2, sustain: 0.6, release: 0.6 }, volume: -6 }).toDestination();
-    ref.triggerAttackRelease(midiToFreq(REF_MIDI), 0.9, inicio);
-    setTimeout(() => ref.dispose(), (REF_SEG + 1) * 1000);
-    return REF_SEG;
+  // Eventos do Dó de referência; devolve [eventos, atraso da cadência em s]
+  function referencia() {
+    return comReferencia ? [[{ midi: REF_MIDI, t: 0.05 }], REF_SEG] : [[], 0.05];
   }
   const usedRef = useRef([]);
 
@@ -117,59 +113,35 @@ export default function KeyIdentifier({ onBack }) {
     return [...question.chords, { notes: rootChord, label: 'I' }];
   }
 
-  // Modo Harmônico: cada acorde tocado simultaneamente (bloco)
-  async function playHarmonic() {
+  // Modo Harmônico: cada acorde em batida (som de viola)
+  function playHarmonic() {
     if (playing) return;
     setPlaying(true);
     setPlayingMode('harmonic');
-    await Tone.start();
-
-    const synth = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'triangle' },
-      envelope: { attack: 0.05, decay: 0.3, sustain: 0.4, release: 1.2 },
-      volume: -8,
-    }).toDestination();
-
     const allChords = getAllChords();
-    const now = Tone.now() + 0.05;
-    const atraso = tocarReferencia(now);
-    allChords.forEach((chord, i) => {
-      synth.triggerAttackRelease(chord.notes, '2n', now + atraso + i * 1.2);
-    });
-
+    const [ev, atraso] = referencia();
+    allChords.forEach((chord, i) => ev.push(...batida(chord.notes.map(paraMidi), atraso + i * 1.2, 0.035)));
+    tocar(ev);
     const totalDuration = (atraso + allChords.length * 1.2) * 1000 + 1500;
-    setTimeout(() => { synth.dispose(); setPlaying(false); setPlayingMode(null); }, totalDuration);
+    setTimeout(() => { setPlaying(false); setPlayingMode(null); }, totalDuration);
   }
 
   // Modo Melódico: notas de cada acorde tocadas em arpejo (uma por uma)
-  async function playMelodic() {
+  function playMelodic() {
     if (playing) return;
     setPlaying(true);
     setPlayingMode('melodic');
-    await Tone.start();
-
-    const synth = new Tone.Synth({
-      oscillator: { type: 'sine' },
-      envelope: { attack: 0.02, decay: 0.2, sustain: 0.3, release: 0.8 },
-      volume: -6,
-    }).toDestination();
-
     const allChords = getAllChords();
     const noteStep = 0.28; // tempo entre cada nota do arpejo
     const chordGap = 0.2;  // pausa entre acordes
-    const now = Tone.now() + 0.05;
-    let t = now + tocarReferencia(now);
-
+    const [ev, atraso] = referencia();
+    let t = atraso;
     allChords.forEach((chord) => {
-      chord.notes.forEach((freq) => {
-        synth.triggerAttackRelease(freq, '8n', t);
-        t += noteStep;
-      });
+      chord.notes.forEach((freq) => { ev.push({ midi: paraMidi(freq), t }); t += noteStep; });
       t += chordGap;
     });
-
-    const totalDuration = (t - now) * 1000 + 800;
-    setTimeout(() => { synth.dispose(); setPlaying(false); setPlayingMode(null); }, totalDuration);
+    tocar(ev);
+    setTimeout(() => { setPlaying(false); setPlayingMode(null); }, t * 1000 + 800);
   }
 
   function play() {

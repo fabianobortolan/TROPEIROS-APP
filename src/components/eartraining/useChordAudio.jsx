@@ -1,5 +1,5 @@
 import { useRef, useCallback } from 'react';
-import * as Tone from 'tone';
+import { vozesViola, paraMidi, batida, tocar, pararSom } from '@/lib/somViola';
 
 // ─────────────────────────────────────────────────────────────────
 //  SISTEMA DE CÁLCULO DE NOTAS POR INTERVALOS CROMÁTICOS
@@ -126,59 +126,37 @@ export function buildChordNotes(chordName) {
 //  HOOK DE ÁUDIO
 // ─────────────────────────────────────────────────────────────────
 
+// Eventos de uma progressão em som de viola: batida para baixo no 1º tempo de
+// cada acorde e batidas mais leves (cordas agudas) nos demais tempos.
+function eventosProgressao(chords, bpm, beatsPerMeasure, inicio = 0.15) {
+  const seg = 60 / bpm;
+  const ev = [];
+  chords.forEach((chord, i) => {
+    const vozes = vozesViola(chord) || buildChordNotes(chord).map((n) => ({ midi: paraMidi(n) }));
+    const t0 = inicio + i * beatsPerMeasure * seg;
+    ev.push(...batida(vozes, t0));
+    const agudas = vozes.slice(-3);
+    for (let b = 1; b < beatsPerMeasure; b++) ev.push(...batida([...agudas].reverse(), t0 + b * seg, 0.025));
+  });
+  return ev;
+}
+
 export function useChordAudio() {
-  const synthRef = useRef(null);
   const playerRef = useRef(null);
 
-  const getSynth = useCallback(() => {
-    if (!synthRef.current) {
-      synthRef.current = new Tone.PolySynth(Tone.Synth, {
-        oscillator: { type: 'triangle' },
-        envelope: { attack: 0.05, decay: 0.3, sustain: 0.65, release: 1.8 },
-        volume: -8,
-      }).toDestination();
-    }
-    return synthRef.current;
+  /**
+   * Toca uma progressão com som de viola (acordes nos desenhos reais da viola).
+   */
+  const playProgression = useCallback(async (chords, bpm = 80, beatsPerMeasure = 2) => {
+    if (playerRef.current) { playerRef.current.pause(); playerRef.current = null; }
+    tocar(eventosProgressao(chords, bpm, beatsPerMeasure));
   }, []);
 
   /**
-   * Toca uma progressão sintetizada.
-   * Cada acorde é construído calculando os intervalos corretos.
-   */
-  // 2 tempos por acorde (mesma conta de getProgressionDuration, para o
-  // botão não "apagar" com o som ainda tocando)
-  const playProgression = useCallback(async (chords, bpm = 80, beatsPerMeasure = 2) => {
-    await Tone.start();
-    const synth = getSynth();
-    synth.releaseAll();
-
-    const beatDuration = 60 / bpm;
-    const chordDuration = beatDuration * beatsPerMeasure; // 1 compasso completo por acorde
-    const now = Tone.now() + 0.15;
-
-    chords.forEach((chord, i) => {
-      const allNotes = buildChordNotes(chord);
-      const bassNote = allNotes[0];         // oitava 3: grave
-      const harmNotes = allNotes.slice(1);  // oitava 4+: harmonia
-      const chordStart = now + i * chordDuration;
-
-      // Baixo levemente mais forte e mais longo
-      synth.triggerAttackRelease([bassNote], chordDuration * 0.95, chordStart, 0.75);
-      // Harmonia um pouco depois (strumming simulado)
-      synth.triggerAttackRelease(harmNotes, chordDuration * 0.82, chordStart + 0.04, 0.52);
-    });
-  }, [getSynth]);
-
-  /**
-   * Toca o playback da música + acordes sintetizados sincronizados
+   * Toca o playback da música + acordes (viola) sincronizados
    */
   const playWithPlayback = useCallback(async (playbackUrl, chords, bpm = 80, beatsPerMeasure = 4) => {
-    await Tone.start();
     stopAll();
-
-    const synth = getSynth();
-    synth.releaseAll();
-
     const audio = new Audio(playbackUrl);
     audio.volume = 0.75;
     audio.crossOrigin = 'anonymous';
@@ -191,23 +169,9 @@ export function useChordAudio() {
     });
 
     audio.play().catch(() => {});
-
-    const beatDuration = 60 / bpm;
-    const chordDuration = beatDuration * beatsPerMeasure;
-    const now = Tone.now() + 0.2;
-
-    chords.forEach((chord, i) => {
-      const allNotes = buildChordNotes(chord);
-      const bassNote = allNotes[0];
-      const harmNotes = allNotes.slice(1);
-      const chordStart = now + i * chordDuration;
-
-      synth.triggerAttackRelease([bassNote], chordDuration * 0.85, chordStart, 0.35);
-      synth.triggerAttackRelease(harmNotes, chordDuration * 0.8, chordStart + 0.05, 0.25);
-    });
-
-    return (chords.length * chordDuration + 0.5) * 1000;
-  }, [getSynth]);
+    tocar(eventosProgressao(chords, bpm, beatsPerMeasure, 0.2));
+    return (chords.length * beatsPerMeasure * (60 / bpm) + 0.5) * 1000;
+  }, []);
 
   const getProgressionDuration = useCallback((chords, bpm = 80, beatsPerMeasure = 2) => {
     const beatDuration = 60 / bpm;
@@ -222,7 +186,7 @@ export function useChordAudio() {
   }, []);
 
   const stopAll = useCallback(() => {
-    if (synthRef.current) synthRef.current.releaseAll();
+    pararSom();
     if (playerRef.current) {
       playerRef.current.pause();
       playerRef.current.currentTime = 0;

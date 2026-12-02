@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback } from 'react';
-import * as Tone from 'tone';
+import { tocar, batida, arpejo } from '@/lib/somViola';
 import { buildChordNotes } from './useChordAudio';
 import { Volume2, ArrowLeft, RefreshCw, GitCompare } from 'lucide-react';
 
@@ -39,22 +39,10 @@ export default function ChordComparison({ onBack }) {
   const [playMode, setPlayMode] = useState('harmonic'); // 'harmonic' | 'melodic'
   const [inversionIdx, setInversionIdx] = useState(0);
   const [playingId, setPlayingId] = useState(null);
-  const synthRef = useRef(null);
 
-  const getSynth = useCallback(() => {
-    if (!synthRef.current) {
-      synthRef.current = new Tone.PolySynth(Tone.Synth, {
-        oscillator: { type: 'triangle' },
-        envelope: { attack: 0.05, decay: 0.3, sustain: 0.65, release: 1.8 },
-        volume: -8,
-      }).toDestination();
-    }
-    return synthRef.current;
-  }, []);
 
   const playChord = useCallback(async (typeId) => {
     if (playingId) return;
-    await Tone.start();
     const type = CHORD_TYPES.find(t => t.id === typeId);
     const chordName = `${root}${type.quality}`;
     const baseNotes = buildChordNotes(chordName);
@@ -63,19 +51,15 @@ export default function ChordComparison({ onBack }) {
     const safeInv = Math.min(inversionIdx, maxInv);
     const notes = applyInversion(baseNotes, safeInv);
 
-    const synth = getSynth();
-    synth.releaseAll();
     setPlayingId(typeId);
-    const now = Tone.now() + 0.05;
-
     if (playMode === 'melodic') {
-      notes.forEach((note, i) => synth.triggerAttackRelease(note, '4n', now + i * 0.38, 0.75));
+      tocar(arpejo(notes, 0.05, 0.38));
       setTimeout(() => setPlayingId(null), notes.length * 380 + 300);
     } else {
-      synth.triggerAttackRelease(notes, '2n', now, 0.75);
+      tocar(batida(notes, 0.05, 0.035));
       setTimeout(() => setPlayingId(null), 1300);
     }
-  }, [root, inversionIdx, playMode, playingId, getSynth]);
+  }, [root, inversionIdx, playMode, playingId]);
 
   const toggleType = (id) => {
     setSelectedTypes(prev =>

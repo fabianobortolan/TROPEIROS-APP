@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, Ear, BookOpen, Zap, ChevronRight, ArrowUpDown, Music, LibraryBig, GitCompare, Waves, KeyRound, Guitar } from 'lucide-react';
+import { Compass, Layers, Ear, BookOpen, Zap, ChevronRight, ArrowUpDown, Music, LibraryBig, GitCompare, Waves, KeyRound, Guitar } from 'lucide-react';
 
 const modes = [
   {
@@ -41,6 +41,16 @@ const modes = [
     border: 'border-violet-700/50',
     badge: 'Essencial',
     badgeColor: 'bg-violet-700 text-violet-100',
+  },
+  {
+    id: 'grau',
+    icon: Compass,
+    title: 'Qual é o Grau?',
+    description: 'O tom se firma (I–IV–V7–I na viola) e toca um acorde: diga se é I, IV, V, vi... O treino para tirar música de ouvido.',
+    color: 'from-orange-900/60 to-amber-800/40',
+    border: 'border-orange-600/60',
+    badge: 'Novo',
+    badgeColor: 'bg-orange-600 text-orange-50',
   },
   {
     id: 'montar',

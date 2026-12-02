@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronLeft, Play, Square, CheckCircle2, XCircle, RotateCcw, BookOpen, Dumbbell, ArrowRight, Pencil, Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import * as Tone from 'tone';
+import { tocar } from '@/lib/somViola';
 
 // ─────────────────────────────────────────────────────────────────
 //  TABELA DE INTERVALOS
@@ -182,25 +182,10 @@ function midiToTone(midi) {
 
 // Toca duas notas em sequência (harmônico ou melódico)
 async function playInterval(semitons, harmonic = false, rootMidi = 60) {
-  await Tone.start();
-  const synth = new Tone.PolySynth(Tone.Synth, {
-    oscillator: { type: 'triangle' },
-    envelope: { attack: 0.04, decay: 0.3, sustain: 0.6, release: 2.0 },
-    volume: -8,
-  }).toDestination();
-
-  const note1 = midiToTone(rootMidi);
-  const note2 = midiToTone(rootMidi + semitons);
-  const now = Tone.now() + 0.1;
-
-  if (harmonic) {
-    // Toca as duas juntas
-    synth.triggerAttackRelease([note1, note2], '2n', now, 0.6);
-  } else {
-    // Melódico: 1ª nota, pausa, 2ª nota
-    synth.triggerAttackRelease(note1, '4n', now, 0.65);
-    synth.triggerAttackRelease(note2, '4n', now + 0.65, 0.65);
-  }
+  // Som de corda: harmônico = as duas juntas; melódico = 1ª nota, pausa, 2ª nota
+  tocar(harmonic
+    ? [{ midi: rootMidi, t: 0.05 }, { midi: rootMidi + semitons, t: 0.07 }]
+    : [{ midi: rootMidi, t: 0.05 }, { midi: rootMidi + semitons, t: 0.7 }]);
 
   // Retorna duração estimada em ms
   return harmonic ? 1800 : 2400;

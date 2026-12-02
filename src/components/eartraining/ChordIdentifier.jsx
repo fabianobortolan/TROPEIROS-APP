@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { useChordAudio, buildChordNotes } from './useChordAudio';
 import { ArrowLeft, Volume2, RotateCcw, CheckCircle, XCircle, Layers } from 'lucide-react';
-import * as Tone from 'tone';
+import { tocar, batida, arpejo } from '@/lib/somViola';
 
 // ── Definições de tipos de acordes para o quiz ──────────────────────
 const CHORD_TYPES = [
@@ -74,44 +74,24 @@ export default function ChordIdentifier({ onBack }) {
   const [answered, setAnswered] = useState(false);
   const [score, setScore] = useState({ correct: 0, total: 0 });
   const [playing, setPlaying] = useState(false);
-  const synthRef = useRef(null);
 
   // Reinicia questão quando muda o modo de inversão
   useEffect(() => {
     newQuestion();
   }, [inversionMode]);
 
-  const getSynth = useCallback(() => {
-    if (!synthRef.current) {
-      synthRef.current = new Tone.PolySynth(Tone.Synth, {
-        oscillator: { type: 'triangle' },
-        envelope: { attack: 0.05, decay: 0.3, sustain: 0.65, release: 1.8 },
-        volume: -8,
-      }).toDestination();
-    }
-    return synthRef.current;
-  }, []);
 
+  // Som de cordas (viola): melódico = arpejo; harmônico = batida
   const playChord = useCallback(async (notes, melodic = false) => {
-    await Tone.start();
-    const synth = getSynth();
-    synth.releaseAll();
     setPlaying(true);
-
-    const now = Tone.now() + 0.1;
-
     if (melodic) {
-      // Toca nota por nota (melódico)
-      notes.forEach((note, i) => {
-        synth.triggerAttackRelease(note, '4n', now + i * 0.35, 0.7);
-      });
+      tocar(arpejo(notes, 0.05, 0.35));
       setTimeout(() => setPlaying(false), notes.length * 350 + 300);
     } else {
-      // Toca todas juntas (harmônico)
-      synth.triggerAttackRelease(notes, '2n', now, 0.7);
+      tocar(batida(notes, 0.05, 0.035));
       setTimeout(() => setPlaying(false), 1200);
     }
-  }, [getSynth]);
+  }, []);
 
   const newQuestion = useCallback(() => {
     setQuestion(generateQuestion(inversionMode));

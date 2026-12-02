@@ -2,7 +2,7 @@ import React, { useState, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, Play, Volume2, CheckCircle2, XCircle, RotateCcw, ChevronRight } from 'lucide-react';
-import * as Tone from 'tone';
+import { tocar, arpejo, pararSom } from '@/lib/somViola';
 
 // Definição das escalas com notas (a partir de C)
 const SCALES = [
@@ -127,6 +127,11 @@ function buildScaleNotes(rootSemitone, intervals) {
   return intervals.map(i => getNoteName((rootSemitone + i) % 12));
 }
 
+// Notas MIDI da escala, sempre subindo (a partir do Dó central + raiz)
+function buildScaleMidi(rootSemitone, intervals) {
+  return intervals.map(i => 60 + rootSemitone + i);
+}
+
 export default function ScaleTrainer({ onBack }) {
   const [subMode, setSubMode] = useState(null); // null | 'aprender' | 'identificar'
   const [currentScale, setCurrentScale] = useState(null);
@@ -140,34 +145,20 @@ export default function ScaleTrainer({ onBack }) {
   const synthRef = useRef(null);
 
   const stopSynth = useCallback(() => {
+    pararSom();
     if (synthRef.current) {
-      synthRef.current.releaseAll?.();
-      synthRef.current.dispose?.();
       synthRef.current = null;
     }
-    Tone.getTransport().stop();
-    Tone.getTransport().cancel();
     setIsPlaying(false);
   }, []);
 
   const playScale = useCallback(async (scale, root = rootNote, asc = ascending) => {
     stopSynth();
-    await Tone.start();
     setIsPlaying(true);
 
-    const synth = new Tone.Synth({
-      oscillator: { type: 'triangle' },
-      envelope: { attack: 0.02, decay: 0.1, sustain: 0.5, release: 0.5 },
-    }).toDestination();
-    synthRef.current = synth;
-
-    const notes = buildScaleNotes(root, scale.intervals);
+    const notes = buildScaleMidi(root, scale.intervals);
     const sequence = asc ? notes : [...notes].reverse();
-
-    let time = Tone.now() + 0.1;
-    sequence.forEach((note, i) => {
-      synth.triggerAttackRelease(note, '8n', time + i * 0.35);
-    });
+    tocar(arpejo(sequence, 0.05, 0.35));
 
     const totalDuration = (sequence.length * 0.35 + 0.6) * 1000;
     setTimeout(() => setIsPlaying(false), totalDuration);
