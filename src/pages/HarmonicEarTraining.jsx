@@ -3,7 +3,6 @@ import { base44 } from '@/api/base44Client';
 import LearningModeSelector from '../components/eartraining/LearningModeSelector';
 import LearnMode from '../components/eartraining/LearnMode';
 import PracticeMode from '../components/eartraining/PracticeMode';
-import CustomProgressionTrainer from '../components/eartraining/CustomProgressionTrainer';
 import IntervalTrainer from '../components/eartraining/IntervalTrainer';
 import ChordIdentifier from '../components/eartraining/ChordIdentifier';
 import ChordComparison from '../components/eartraining/ChordComparison';
@@ -67,7 +66,7 @@ export default function HarmonicEarTraining() {
           <IntervalTrainer onBack={() => setMode(null)} />
         )}
         {mode === 'cadencia' && (
-          <CustomProgressionTrainer onBack={() => setMode(null)} />
+          <MontadorProgressoes onBack={() => setMode(null)} />
         )}
         {mode === 'acordes' && (
           <ChordIdentifier onBack={() => setMode(null)} />

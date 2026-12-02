@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, Ear, BookOpen, Zap, ChevronRight, Piano, ArrowUpDown, Music, LibraryBig, GitCompare, Waves, KeyRound, Guitar } from 'lucide-react';
+import { Layers, Ear, BookOpen, Zap, ChevronRight, ArrowUpDown, Music, LibraryBig, GitCompare, Waves, KeyRound, Guitar } from 'lucide-react';
 
 const modes = [
   {
@@ -51,16 +51,6 @@ const modes = [
     border: 'border-yellow-600/60',
     badge: 'Novo',
     badgeColor: 'bg-yellow-600 text-yellow-50',
-  },
-  {
-    id: 'cadencia',
-    icon: Piano,
-    title: 'Treinar Cadência',
-    description: 'Monte sua própria sequência de acordes (ex: ii-V-I) e ouça em loop.',
-    color: 'from-emerald-900/60 to-emerald-800/40',
-    border: 'border-emerald-700/50',
-    badge: 'Livre',
-    badgeColor: 'bg-emerald-700 text-emerald-100',
   },
   {
     id: 'musica',
