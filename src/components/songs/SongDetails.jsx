@@ -961,6 +961,11 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                 onSaveCifra={async (newText, newKey) => {
                   const payload = { cifra_text: newText };
                   if (newKey) payload.main_key = newKey;
+                  // O solo segue o tom da cifra: se a tablatura não tinha tom próprio, ela estava no tom antigo.
+                  // Grava esse tom em solo_key para o Tocar junto acompanhar a mudança.
+                  if (newKey && song.main_key && newKey !== song.main_key && song.solo_tab && !song.solo_key) {
+                    payload.solo_key = song.main_key;
+                  }
 
                   // Se está transpondo (newKey diferente do tom atual), transpõe também os acordes das progressões
                   // — MAS somente das progressões cuja tonalidade salva bate com o tom atual (main_key).
@@ -995,7 +1000,7 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
 
                   try {
                     await updateSongMutation.mutateAsync(payload);
-                    setSong(prev => ({ ...prev, cifra_text: newText, ...(newKey ? { main_key: newKey } : {}), ...(payload.progressions ? { progressions: payload.progressions } : {}) }));
+                    setSong(prev => ({ ...prev, cifra_text: newText, ...(newKey ? { main_key: newKey } : {}), ...(payload.solo_key ? { solo_key: payload.solo_key } : {}), ...(payload.progressions ? { progressions: payload.progressions } : {}) }));
                     if (newKey) setSemitones(0);
                   } catch (err) {
                     console.error('Erro ao salvar cifra/tonalidade:', err);
