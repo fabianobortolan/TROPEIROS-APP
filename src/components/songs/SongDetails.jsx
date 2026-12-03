@@ -35,7 +35,7 @@ import SoloEditor from "@/components/songs/SoloEditor";
 import { issuesAcordesSolo } from "@/lib/conferenciaSoloAcordes";
 import PalcoView from "@/components/palco/PalcoView";
 import { tituloLegivel } from "./SongRow";
-import { ChevronLeft, MoreVertical, MonitorPlay } from "lucide-react";
+import { ChevronLeft, MoreVertical, MonitorPlay, Headphones } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 import {
@@ -647,7 +647,7 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
   const isAdmin = currentUser?.role === 'admin';
   const tabs = [
     { id: 'cifra', label: 'Cifra' },
-    ...(hasSoloTab || song.playback_url || isAdmin ? [{ id: 'tocarjunto', label: 'Tocar junto' }] : []),
+    ...(hasSoloTab || song.playback_url || isAdmin ? [{ id: 'tocarjunto', label: hasSoloTab || isAdmin ? 'Tocar junto' : 'Playback' }] : []),
     { id: 'notes', label: 'Análise harmônica' },
     { id: 'progressions', label: 'Progressões' },
     { id: 'theory', label: 'Teoria' },
@@ -724,7 +724,9 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
                     onClick={() => setActiveTab('tocarjunto')}
                     className="flex-1 h-12 rounded-xl border border-[#B8860B] bg-[#FFF6DC] text-[#6B4F2E] font-semibold flex items-center justify-center gap-2"
                   >
-                    <Play className="w-5 h-5" fill="currentColor" /> Tocar junto
+                    {hasSoloTab
+                      ? <><Play className="w-5 h-5" fill="currentColor" /> Tocar junto</>
+                      : <><Headphones className="w-5 h-5" /> Playback</>}
                   </button>
                 )}
               </div>

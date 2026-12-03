@@ -1,5 +1,5 @@
 import React from "react";
-import { CheckCircle2, AlertTriangle, MoreVertical, Play, MonitorPlay, Info, FileText, Pencil, RefreshCw } from "lucide-react";
+import { CheckCircle2, AlertTriangle, MoreVertical, Play, Headphones, MonitorPlay, Info, FileText, Pencil, RefreshCw } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -66,7 +66,9 @@ const TEMAS = {
 
 export default function SongRow({ song, tema = "claro", onOpen, onStage, onInfo, onApostila, onEditChords, onTocarJunto }) {
   const t = TEMAS[tema] || TEMAS.claro;
-  const temTab = !!parseSoloTab(song.solo_tab) || !!song.playback_url;
+  // Tocar junto = tem o solo (tablatura). Só playback (sem solo) → botão "Playback"
+  const temSolo = !!parseSoloTab(song.solo_tab);
+  const temTab = temSolo || !!song.playback_url;
   const prog = progressaoPredominante(song);
   const acordes = primeirosAcordes(song);
   const meta = [tituloLegivel(song.rhythm_name), tituloLegivel(prog), acordes.length ? acordes.join("–") : null].filter(Boolean).join(" · ");
@@ -114,10 +116,10 @@ export default function SongRow({ song, tema = "claro", onOpen, onStage, onInfo,
           type="button"
           onClick={pare(onTocarJunto)}
           className={`flex-shrink-0 w-9 h-9 flex items-center justify-center rounded-full ${t.pill}`}
-          aria-label={`Tocar junto: ${tituloLegivel(song.title)}`}
-          title={song.playback_url ? "Tocar junto — playback e solo" : "Tocar junto — tablatura do solo"}
+          aria-label={`${temSolo ? "Tocar junto" : "Playback"}: ${tituloLegivel(song.title)}`}
+          title={temSolo ? (song.playback_url ? "Tocar junto — playback e solo" : "Tocar junto — tablatura do solo") : "Playback (esta música ainda não tem o solo)"}
         >
-          <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+          {temSolo ? <Play className="w-4 h-4 ml-0.5" fill="currentColor" /> : <Headphones className="w-4 h-4" />}
         </button>
       )}
 
@@ -146,7 +148,7 @@ export default function SongRow({ song, tema = "claro", onOpen, onStage, onInfo,
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52" onClick={(e) => e.stopPropagation()}>
           {meta && <div className="px-2 py-1.5 text-xs text-muted-foreground">{modula ? "Modula · " : ""}{meta}</div>}
-          {temTab && onTocarJunto && <DropdownMenuItem onClick={pare(onTocarJunto)}><Play className="w-4 h-4 mr-2" />Tocar junto</DropdownMenuItem>}
+          {temTab && onTocarJunto && <DropdownMenuItem onClick={pare(onTocarJunto)}>{temSolo ? <Play className="w-4 h-4 mr-2" /> : <Headphones className="w-4 h-4 mr-2" />}{temSolo ? "Tocar junto" : "Playback"}</DropdownMenuItem>}
           {onInfo && <DropdownMenuItem onClick={pare(onInfo)}><Info className="w-4 h-4 mr-2" />Informações</DropdownMenuItem>}
           {onApostila && <DropdownMenuItem onClick={pare(onApostila)}><FileText className="w-4 h-4 mr-2" />Apostila desta música</DropdownMenuItem>}
           {onEditChords && <DropdownMenuItem onClick={pare(onEditChords)}><Pencil className="w-4 h-4 mr-2" />Editar acordes</DropdownMenuItem>}
