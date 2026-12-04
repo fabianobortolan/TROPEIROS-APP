@@ -77,6 +77,21 @@ function redigitar(pitches, T, maxf, refPos) {
   }
   return best;
 }
+// Afinação com os mesmos intervalos da padrão, só mais alta ou mais baixa (cebolão Ré, violão
+// meio tom abaixo...): a digitação é a mesma, então mantém as casas e troca só a afinação.
+function mesmaForma(tuning, padrao) {
+  const ks = Object.keys(padrao);
+  if (Object.keys(tuning || {}).length !== ks.length || !ks.every((k) => k in (tuning || {}))) return false;
+  const d = Number(tuning[ks[0]]) - padrao[ks[0]];
+  return d !== 0 && Math.abs(d) <= 5 && ks.every((k) => Number(tuning[k]) - padrao[k] === d);
+}
+function normalizarAfinacao(raw) {
+  if (!raw || typeof raw !== "object" || !raw.tuning) return raw;
+  for (const P of [VIOLA, VIOLAO]) {
+    if (mesmaForma(raw.tuning, P)) return { ...raw, tuning: { ...P } };
+  }
+  return raw;
+}
 function sameTuning(a, b) {
   const ka = Object.keys(a || {}), kb = Object.keys(b);
   return ka.length === kb.length && kb.every((k) => Number(a[k]) === b[k]);
@@ -358,16 +373,17 @@ export function transporSoloTab(tab, semis, { bemois = false } = {}) {
 
 // { viola, violao, original } — cada uma já normalizada por parseSoloTab (ou null).
 export function soloTabVersoes(song, semitonsCifra = 0, { bemois = false } = {}) {
-  let base = parseSoloTab(song?.solo_tab);
+  const bruta = normalizarAfinacao(typeof song?.solo_tab === "string" ? (() => { try { return JSON.parse(song.solo_tab); } catch { return song.solo_tab; } })() : song?.solo_tab);
+  let base = parseSoloTab(bruta);
   if (!base) return { viola: null, violao: null, original: null, transposicao: null, editadas: {}, tomAlvo: null };
   const original = tabInstrument(base);
   // afinação fora do padrão (violão de 7 cordas, drop D...): mostra na afinação padrão do instrumento
-  if (!sameTuning(base.tuning, original === "viola" ? VIOLA : VIOLAO)) base = parseSoloTab(redigitarPorAltura(song.solo_tab, original)) || base;
+  if (!sameTuning(base.tuning, original === "viola" ? VIOLA : VIOLAO)) base = parseSoloTab(redigitarPorAltura(bruta, original)) || base;
   const outro = original === "viola" ? "violao" : "viola";
   const gravada = song?.[outro === "violao" ? "solo_tab_violao" : "solo_tab_viola"];
   let convertida = null;
   if (gravada && assinatura(gravada) === assinatura(song.solo_tab)) convertida = parseSoloTab(gravada);
-  if (!convertida) convertida = parseSoloTab(converterTab(song.solo_tab, outro));
+  if (!convertida) convertida = parseSoloTab(converterTab(bruta, outro));
   const v = { [original]: base, [outro]: convertida };
   // o solo segue o tom da cifra (e o ± da tela)
   const tomSolo = song?.solo_key || song?.main_key;
