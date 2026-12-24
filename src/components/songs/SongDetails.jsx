@@ -246,7 +246,7 @@ export default function SongDetails({ song: initialSong, onClose, initialTab = "
       if (i !== index) return p;
       // acordes corrigidos: o motor refaz graus, nome e preparações desta seção
       const mudou = JSON.stringify(chords) !== JSON.stringify(p.chords || []);
-      const nova = mudou ? analisarSecao(p, chords, knownProgressions) : null;
+      const nova = mudou ? analisarSecao(p, chords, knownProgressions, song.predominant_progression) : null;
       return { ...p, ...(nova || {}), chords, pattern: nova && pattern === (p.pattern || "") ? nova.pattern : pattern };
     });
 
@@ -829,7 +829,7 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
 
                 {computedPredominant?.name && (
                   <div className="bg-gradient-to-r from-[#D4AF37]/20 to-[#9CAF88]/20 rounded-xl p-3 border border-[#D4AF37]/50">
-                    <p className="text-xs text-[#A68A64] mb-1">Progressão Predominante</p>
+                    <p className="text-xs text-[#A68A64] mb-1">Progressão central da música</p>
                     <p className="font-bold text-[#8B6F47]">{computedPredominant.name}</p>
                     {computedPredominant.pattern && (
                       <p className="text-xs font-mono text-[#A68A64] mt-0.5">{computedPredominant.pattern}</p>

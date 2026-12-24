@@ -118,12 +118,9 @@ function ProgressionRow({ prog, index, onEdit }) {
                       : fromMotor && prog.confidence === null ? 'Acorde único' : 'Não identificada'}
                   </span>}
             </span>
-            {prog.progression_name && prog.confidence && (
-              <span
-                title={`${Math.round((prog.coverage || 0) * 100)}% dos acordes desta seção são explicados pelas progressões encontradas`}
-                className={`whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-semibold border ${prog.confidence === 'alta' ? 'bg-green-50 text-green-700 border-green-300' : prog.confidence === 'média' ? 'bg-yellow-50 text-yellow-700 border-yellow-300' : 'bg-red-50 text-red-700 border-red-300'}`}
-              >
-                confiança {prog.confidence}
+            {prog.role && (
+              <span className={`whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-semibold border ${prog.role === 'central' ? 'bg-green-50 text-green-700 border-green-300' : prog.role === 'variação' ? 'bg-yellow-50 text-yellow-700 border-yellow-300' : 'bg-sky-50 text-sky-700 border-sky-300'}`}>
+                {prog.role === 'segunda' ? '2ª progressão' : prog.role}
               </span>
             )}
             {prog.variation_name && (

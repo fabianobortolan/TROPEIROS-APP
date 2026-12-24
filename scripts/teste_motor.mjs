@@ -53,7 +53,7 @@ const CASOS = [
   ["ii–IV–I", "G", "Am C G Am C G Am C G", null],
   ["ii–V–I curto não nomeia seção longa", "C", "C Am Em Bb Ab Em F Am Bb Dm G C", null],
   // tom e modulação
-  ["Verso menor, refrão maior", "Em", "[VERSO]\nEm B7 Em Am B7 Em\n[REFRAO]\nE B7 E A E B7 E", ["RAIZ MENOR", "RAIZ"], [null, "E"]],
+  ["Verso menor, refrão maior", "Em", "[VERSO]\nEm B7 Em Am B7 Em\n[REFRAO]\nE B7 E A E B7 E", ["RAIZ MENOR", "RAIZ MENOR"], [null, "E"]],
   ["Sobe um tom", "E", "[VERSO]\nE A B7 E A B7 E\n[FINAL]\nF#7 B7 E A B7 E\n[FINAL]\nF Bb C7 F Bb C7 F", ["RAIZ", "RAIZ", "RAIZ"], [null, null, "F"]],
   ["Dominante secundária não é modulação", "C", "C A7 Dm G7 C", "QUADRADINHO", [null]],
   // leitura da cifra
@@ -65,6 +65,21 @@ const CASOS = [
   ["Hífen", "A", "A7 D E7 A E7-D A", "RAIZ"],
 ];
 let ok = 0; const falhas = [];
+// uma progressão central por música; o resto é variação (ou segunda progressão, se for um ciclo inteiro)
+const CENTRAL = [
+  ["só falta o IV", "E", "[INTRO]\nE B7 E\n[VERSO]\nE A B7 E A B7 E\n[REFRAO]\nB7 E B7 E B7 E", "RAIZ", ["variação", "central", "variação"]],
+  ["ii–V–I no refrão", "E", "[VERSO]\nE A B7 E A B7 E A B7 E\n[REFRAO]\nE F#m B7 E F#m B7 E", "RAIZ", ["central", "variação"]],
+  ["queda melódica", "A", "[VERSO]\nA D E7 A D E7 A D E7 A\n[PONTE]\nA G#m F#m E7 A", "RAIZ", ["central", "variação"]],
+  ["maior e menor", "Em", "[VERSO]\nEm B7 Em Am B7 Em Am B7 Em\n[REFRAO]\nE B7 E A E B7 E", "RAIZ MENOR", ["central", "variação"]],
+  ["IV raro não faz da Terra uma Raiz", "E", "[VERSO]\nE B7 E B7 E B7 E B7 E B7 E\n[VERSO 2]\nE B7 E B7 E B7 E B7 E\n[FINAL]\nE A E", "TERRA", ["central", "central", "variação"]],
+  ["refrão inteiro em outro ciclo", "G", "[VERSO]\nG C D G C D G C D G C D G\n[REFRAO]\nG D Em C G D Em C", "RAIZ", ["central", "segunda"]],
+  ["vaivém I–vi numa Anos 60", "G", "[VERSO]\nG Em G Em\n[REFRAO]\nC D G Em C D G Em C D G", "BOMBADONA", ["variação", "central"]],
+  ["VI7 no lugar do vi", "A", "[VERSO]\nA F#m Bm E7 A F#m Bm E7\n[REFRAO]\nA F#7 Bm E7 A F#7 Bm E7", "QUADRADINHO", ["central", "central"]],
+];
+for (const [d, tom, txt, c, papeis] of CENTRAL) {
+  const r = M.analisarMusica(txt, tom, cat), p = r.sections.map((s) => s.role);
+  r.predominant_progression === c && JSON.stringify(p) === JSON.stringify(papeis) ? ok++ : falhas.push(`✗ central (${d}): esperado ${c} ${papeis}, veio ${r.predominant_progression} ${p} ${JSON.stringify(r.sections.map((s) => s.variation_name))}`);
+}
 for (const [desc, tom, txt, esp, mods] of CASOS) {
   const r = M.analisarMusica(txt.includes("[") ? txt : `[VERSO]\n${txt}`, tom, cat);
   const nomes = r.sections.map((s) => s.progression_name), e = Array.isArray(esp) ? esp : [esp];

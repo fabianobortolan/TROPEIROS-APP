@@ -22,7 +22,6 @@ export function MotorSectionDetails({ prog }) {
   const lines = Array.isArray(prog.lines) ? prog.lines : [];
   const cads = Array.isArray(prog.cadences) ? prog.cadences : [];
   const borrowed = Array.isArray(prog.borrowed) ? prog.borrowed : [];
-  const todas = Array.isArray(prog.all_progressions) ? prog.all_progressions : [];
   const tons = Array.isArray(prog.regions) ? prog.regions : [];
 
   return (
@@ -43,12 +42,6 @@ export function MotorSectionDetails({ prog }) {
         })}
       </div>
 
-      {(todas.length > 1 || (todas.length === 1 && !prog.progression_name)) && (
-        <div className="text-xs text-[#6B5437]">
-          <span className="font-semibold">🧩 Trechos: </span>
-          {todas.map((p) => `${p.name.toUpperCase()} (${p.segment})`).join(" + ")}
-        </div>
-      )}
       {tons.length > 1 && (
         <div className="text-xs text-orange-700">
           <span className="font-semibold">🔁 Tons: </span>

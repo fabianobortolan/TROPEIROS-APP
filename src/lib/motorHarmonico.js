@@ -1,6 +1,8 @@
 // =====================================================================
 // motorHarmonico.js — Motor de análise de progressões harmônicas
-// App Tropeiros do Bebedouro  ·  versão 2.0 (dez/2026)
+// App Tropeiros do Bebedouro  ·  versão 2.1 (dez/2026)
+//
+// 2.1: uma PROGRESSÃO CENTRAL por música; as mudanças de acordes nas seções são variações dela.
 //
 // 2.0 (o que mudou em relação à 1.2):
 //   · LEITURA: gramática única e rígida de acorde (palavras como DE, DA, BEM não são
@@ -819,7 +821,7 @@ function celula(skel) {
 }
 
 // ---------------------------------------------------------------- análise completa
-export function analisarMusica(cifraText, mainKey, catalogo = CATALOGO_PADRAO) {
+export function analisarMusica(cifraText, mainKey, catalogo = CATALOGO_PADRAO, opts = {}) {
   const secs = parseCifra(cifraText);
   const all = secs.flatMap((s) => s.events);
   const warnings = [];
@@ -892,25 +894,97 @@ export function analisarMusica(cifraText, mainKey, catalogo = CATALOGO_PADRAO) {
     sec.progression_name = principal?.name || null;
     sec.variation_name = principal?.variation || null;
     sec.confidence = sec.single_chord ? null : !principal ? 'fora do catálogo' : coverage >= 0.85 ? 'alta' : coverage >= 0.6 ? 'média' : 'baixa';
-    sec.notes = buildNotes(sec);
     seen.set(sigKey, sec);
     sections.push(sec);
   });
-  // predominante: nº de graus explicados × repetições (só seções nomeadas)
-  const tally = {};
-  sections.forEach((s) => s.progression_name && s.progressions.forEach((p) => { tally[p.name] = (tally[p.name] || 0) + p.weight * (p.type === 'line' ? 0.6 : 1) * s.repeats; }));
-  const pred = Object.entries(tally).sort((a, b) => b[1] - a[1])[0];
-  const predSec = pred ? sections.find((s) => s.progressions.some((p) => p.name === pred[0])) : null;
+  const central = escolherCentral(sections, catalogo, key, opts.central);
+  sections.forEach((s) => { relacionar(s, central); s.notes = buildNotes(s); });
   return {
     ok: true,
     key: keyName(key),
     key_confidence: +(det.score - det.runnerUp.score).toFixed(2),
     warnings,
     sections,
-    predominant_progression: pred ? pred[0] : null,
-    predominant_progression_pattern: predSec ? predSec.progressions.find((p) => p.name === pred[0]).segment : null,
+    predominant_progression: central?.name || null,
+    predominant_progression_pattern: central?.pattern.join('-') || null,
     summary: summarize(sections),
   };
+}
+
+// ---------------------------------------------------------------- progressão central
+// Regra da casa (dez/2026): cada música tem UMA progressão central. O que muda de uma seção
+// para outra (falta o IV, entra um ii–V–I, uma queda melódica, um vi de passagem) é VARIAÇÃO
+// dela. Só é "segunda progressão" um verso/refrão inteiro construído sobre outro ciclo.
+const PRIM = /^(TERRA|CHÃO|RAIZ)( MENOR)?$/i;
+const ENFEITE = /^(QUEDA MEL|DESCIDA CROM|SUBIDA CROM|CAD[ÊE]NCIA PREP)/i;
+const familia = (n) => (PRIM.test(n) ? 'RAIZ' : n);
+const pesoDe = (p) => p.weight * (p.type === 'line' ? 0.6 : 1);
+
+function escolherCentral(sections, catalogo, key, fixa) {
+  const daLista = (n) => { const e = catalogo.find((c) => c.name.toUpperCase() === n.toUpperCase()); return e ? { name: e.name, mode: e.mode, vocab: e.type === 'vocab', pattern: e.type === 'vocab' ? e.required : e.pattern, formas: (e.formas || []).map((f) => f.pattern) } : null; };
+  if (fixa) return daLista(fixa);
+  const fam = {}, prim = {};
+  sections.forEach((s) => s.progression_name && s.progressions.forEach((p) => {
+    const w = pesoDe(p) * s.repeats;
+    fam[familia(p.name)] = (fam[familia(p.name)] || 0) + w;
+    if (PRIM.test(p.name)) prim[p.name.toUpperCase()] = (prim[p.name.toUpperCase()] || 0) + w;
+  }));
+  // queda melódica e afins nunca são a progressão central
+  const ord = Object.entries(fam).filter(([n]) => !/^(QUEDA|DESCIDA|SUBIDA)/i.test(n)).sort((a, b) => b[1] - a[1]);
+  if (!ord.length) return null;
+  if (ord[0][0] !== 'RAIZ') return daLista(ord[0][0]);
+  const soma = (re) => Object.entries(prim).filter(([n]) => re.test(n)).reduce((t, [, w]) => t + w, 0);
+  const total = soma(/./), menor = soma(/MENOR/) > total * (key.minor ? 0.25 : 0.5) ? ' MENOR' : '';
+  const chao = soma(/^CHÃO/), terra = soma(/^TERRA/);
+  // o IV faz parte da central quando aparece em pelo menos um quarto da música
+  const nome = terra === 0 && chao === total ? 'CHÃO' : (total - terra) / total >= 0.25 ? 'RAIZ' : 'TERRA';
+  return daLista(nome + menor) || daLista(ord[0][0]);
+}
+
+const MAIOR_DE = { i: 'I', iv: 'IV', v: 'V' };
+const listar = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1] : a[0]);
+
+function relacionar(s, central) {
+  s.role = null;
+  if (!central || s.single_chord) return;
+  const nuc = s.skeleton.split(' | ').flatMap((t) => t.split('-')).filter(Boolean);
+  const curta = /intro|final|fim|solo|passagem|arranjo|ponteado/i.test(s.section);
+  const propria = s.progression_name;
+  const mesma = propria && familia(propria) === familia(central.name);
+  if (propria && !mesma && !curta && nuc.length >= 6 && !ENFEITE.test(propria)) {
+    const parte = s.progressions.filter((p) => p.name === propria).reduce((t, p) => t + p.weight, 0) / nuc.length;
+    if (parte >= 0.7 && (!PRIM.test(propria) || /^RAIZ/i.test(propria))) { s.role = 'segunda'; return; }
+  }
+  // compara os graus da seção com os da central (maior × menor contam pelo mesmo grau)
+  const secMenor = /m$/.test(s.modulated_key || s.key);
+  const usaRelativo = secMenor && central.mode === 'major' && !central.vocab;
+  const norm = (d) => { const x = d.replace(/[°ø]/g, ''); return usaRelativo ? DO_MENOR[x] || x : central.vocab ? MAIOR_DE[x] || x : x; };
+  const graus = [...new Set(nuc.map(norm))];
+  const formas = [central.pattern, ...central.formas].map((p) => [...new Set(p.map(norm))]);
+  // entre as ordens da mesma família, usa a que mais se parece com a seção
+  const base = formas.sort((a, b) => b.filter((d) => graus.includes(d)).length - a.filter((d) => graus.includes(d)).length)[0];
+  const extras = graus.filter((d) => !base.includes(d));
+  // VI7 no lugar do vi, II7 no lugar do ii, III7 no lugar do iii: o grau está lá, como preparação
+  const PREP = { vi: 'ii', ii: 'V', iii: 'vi' };
+  const faltam = base.filter((d) => !graus.includes(d) && !(PREP[d] && s.degrees.some((g) => g === `V/${PREP[d]}` || g === `V7/${PREP[d]}`)));
+  const tem = (re) => s.progressions.some((p) => re.test(p.name));
+  const v = [];
+  const iiVI = tem(/^CAD[ÊE]NCIA PREP/i) && !/^CAD[ÊE]NCIA PREP/i.test(central.name);
+  if (iiVI) v.push('com ii–V–I');
+  if (tem(/^CICLO DAS QUINTAS/i) && !/^CICLO DAS/i.test(central.name)) v.push('com ciclo das quintas');
+  if (tem(/^QUEDA/i)) v.push('com queda melódica');
+  if (tem(/^DESCIDA/i)) v.push('com descida cromática');
+  if (tem(/^SUBIDA/i)) v.push('com subida cromática');
+  const soltos = extras.filter((d) => !(iiVI && d === 'ii') && !(tem(/^QUEDA/i) && /^(ii|iii|vi|vii)$/.test(d)));
+  if (soltos.length) v.push(`com ${listar(soltos)}`);
+  if (faltam.length) v.push(`sem ${listar(faltam)}`);
+  if (central.vocab && secMenor !== (central.mode === 'minor')) v.push(secMenor ? 'em tom menor' : 'em tom maior');
+  s.role = v.length ? 'variação' : 'central';
+  // na central, o detalhe útil é de onde o ciclo parte ou qual ordem usa
+  const det = !v.length && !central.vocab && s.variation_name ? s.variation_name.split('; ').filter((x) => /^(ordem|partindo)/i.test(x)).join('; ') : '';
+  s.progression_name = central.name;
+  s.variation_name = v.join('; ') || det || null;
+  if (s.confidence === 'fora do catálogo') s.confidence = 'média';
 }
 
 function modulationType(a, b) {
@@ -924,12 +998,14 @@ function modulationType(a, b) {
 
 function buildNotes(s) {
   const out = [];
+  if (s.progression_name && s.role && s.role !== 'segunda') out.push(`Progressão central: ${s.progression_name}` + (s.variation_name ? ` — ${s.role === 'variação' ? 'variação ' : ''}${s.variation_name}` : ''));
+  else if (s.role === 'segunda') out.push(`Segunda progressão da música: ${s.progression_name}` + (s.variation_name ? ` — ${s.variation_name}` : ''));
   if (s.progressions.length) {
     const g = new Map();
     s.progressions.forEach((p) => { const k = `${p.name} [${p.segment}]` + (p.variation ? ` — ${p.variation}` : ''); g.set(k, (g.get(k) || 0) + 1); });
-    out.push('Progressão: ' + [...g].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(' + '));
+    out.push('Trechos: ' + [...g].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(' + '));
   }
-  else out.push(s.single_chord ? `Acorde único (${s.skeleton}): não há progressão` : 'Fora do catálogo. ' + (s.cell ? `Ciclo que se repete: ${s.cell}` : `Graus: ${s.skeleton}`));
+  else if (!s.progression_name) out.push(s.single_chord ? `Acorde único (${s.skeleton}): não há progressão` : 'Fora do catálogo. ' + (s.cell ? `Ciclo que se repete: ${s.cell}` : `Graus: ${s.skeleton}`));
   if (s.preparations.length) out.push('Preparações: ' + [...new Set(s.preparations.map((p) => p.text))].join(' | '));
   if (s.borrowed.length) out.push('Empréstimos: ' + [...new Set(s.borrowed.map((b) => `${b.chord} (${b.text.replace('empréstimo modal — ', '')})`))].join(', '));
   if (s.lines.length) out.push('Linhas: ' + [...new Set(s.lines.map((l) => l.text))].join(' | '));
