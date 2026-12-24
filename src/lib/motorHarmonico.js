@@ -1,6 +1,8 @@
 // =====================================================================
 // motorHarmonico.js — Motor de análise de progressões harmônicas
-// App Tropeiros do Bebedouro  ·  versão 2.1 (dez/2026)
+// App Tropeiros do Bebedouro  ·  versão 2.2 (dez/2026)
+//
+// 2.2: ii–V–I (CADÊNCIA PREPARATÓRIA) nunca é central; é variação da RAIZ.
 //
 // 2.1: uma PROGRESSÃO CENTRAL por música; as mudanças de acordes nas seções são variações dela.
 //
@@ -932,12 +934,14 @@ function escolherCentral(sections, catalogo, key, fixa) {
   // queda melódica e afins nunca são a progressão central
   const ord = Object.entries(fam).filter(([n]) => !/^(QUEDA|DESCIDA|SUBIDA)/i.test(n)).sort((a, b) => b[1] - a[1]);
   if (!ord.length) return null;
-  if (ord[0][0] !== 'RAIZ') return daLista(ord[0][0]);
+  // ii–V–I é um jeito de chegar ao I (o ii no lugar do IV): a central é a RAIZ, com essa variação
+  const cadencia = /^CAD[ÊE]NCIA PREP/i.test(ord[0][0]);
+  if (ord[0][0] !== 'RAIZ' && !cadencia) return daLista(ord[0][0]);
   const soma = (re) => Object.entries(prim).filter(([n]) => re.test(n)).reduce((t, [, w]) => t + w, 0);
-  const total = soma(/./), menor = soma(/MENOR/) > total * (key.minor ? 0.25 : 0.5) ? ' MENOR' : '';
+  const total = soma(/./), menor = (total ? soma(/MENOR/) > total * (key.minor ? 0.25 : 0.5) : key.minor) ? ' MENOR' : '';
   const chao = soma(/^CHÃO/), terra = soma(/^TERRA/);
   // o IV faz parte da central quando aparece em pelo menos um quarto da música
-  const nome = terra === 0 && chao === total ? 'CHÃO' : (total - terra) / total >= 0.25 ? 'RAIZ' : 'TERRA';
+  const nome = cadencia ? 'RAIZ' : terra === 0 && chao === total ? 'CHÃO' : (total - terra) / total >= 0.25 ? 'RAIZ' : 'TERRA';
   return daLista(nome + menor) || daLista(ord[0][0]);
 }
 
@@ -977,7 +981,8 @@ function relacionar(s, central) {
   if (tem(/^SUBIDA/i)) v.push('com subida cromática');
   const soltos = extras.filter((d) => !(iiVI && d === 'ii') && !(tem(/^QUEDA/i) && /^(ii|iii|vi|vii)$/.test(d)));
   if (soltos.length) v.push(`com ${listar(soltos)}`);
-  if (faltam.length) v.push(`sem ${listar(faltam)}`);
+  const falta = faltam.filter((d) => !(iiVI && d === 'IV')); // o ii ocupa o lugar do IV
+  if (falta.length) v.push(`sem ${listar(falta)}`);
   if (central.vocab && secMenor !== (central.mode === 'minor')) v.push(secMenor ? 'em tom menor' : 'em tom maior');
   s.role = v.length ? 'variação' : 'central';
   // na central, o detalhe útil é de onde o ciclo parte ou qual ordem usa

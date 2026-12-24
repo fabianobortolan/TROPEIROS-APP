@@ -37,9 +37,9 @@ const CASOS = [
   ["Pop Dramático", "C", "C E F Fm", "POP DRAMATICO"],
   // lineares
   ["Pachelbel", "D", "D A Bm F#m G D G A", "PACHELBEL"],
-  ["ii–V–I", "G", "G Am D7 G", "CADÊNCIA PREPARATÓRIA"],
-  ["ii–V repetido", "E", "E B7 F#m B7 F#m B7 F#m B7 E", "CADÊNCIA PREPARATÓRIA"],
-  ["ii–V–i em menor", "Am", "Am Bm7b5 E7 Am", "CADÊNCIA PREPARATÓRIA"],
+  ["ii–V–I", "G", "G Am D7 G", "RAIZ"],
+  ["ii–V repetido", "E", "E B7 F#m B7 F#m B7 F#m B7 E", "RAIZ"],
+  ["ii–V–i em menor", "Am", "Am Bm7b5 E7 Am", "RAIZ MENOR"],
   ["Ciclo das quintas", "G", "Bm Em Am D G", "CICLO DAS QUINTAS"],
   ["Ciclo com dominantes", "C", "E7 A7 D7 G7 C", "CICLO DAS QUINTAS"],
   ["Ciclo diatônico menor", "Am", "Dm G C F Bm7b5 E7 Am", "CICLO DAS QUINTAS"],
@@ -69,6 +69,7 @@ let ok = 0; const falhas = [];
 const CENTRAL = [
   ["só falta o IV", "E", "[INTRO]\nE B7 E\n[VERSO]\nE A B7 E A B7 E\n[REFRAO]\nB7 E B7 E B7 E", "RAIZ", ["variação", "central", "variação"]],
   ["ii–V–I no refrão", "E", "[VERSO]\nE A B7 E A B7 E A B7 E\n[REFRAO]\nE F#m B7 E F#m B7 E", "RAIZ", ["central", "variação"]],
+  ["ii–V–I é variação da Raiz", "G", "[VERSO]\\nG Am D7 G Am D7 G", "RAIZ", ["variação"]],
   ["queda melódica", "A", "[VERSO]\nA D E7 A D E7 A D E7 A\n[PONTE]\nA G#m F#m E7 A", "RAIZ", ["central", "variação"]],
   ["maior e menor", "Em", "[VERSO]\nEm B7 Em Am B7 Em Am B7 Em\n[REFRAO]\nE B7 E A E B7 E", "RAIZ MENOR", ["central", "variação"]],
   ["IV raro não faz da Terra uma Raiz", "E", "[VERSO]\nE B7 E B7 E B7 E B7 E B7 E\n[VERSO 2]\nE B7 E B7 E B7 E B7 E\n[FINAL]\nE A E", "TERRA", ["central", "central", "variação"]],
