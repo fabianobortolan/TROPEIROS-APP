@@ -11,8 +11,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import ProgressionView from "./ProgressionView";
-import { calculatePatternFromChords, getAnalysisNotes, findProgressionMatch as findProgressionMatchUtil } from "../../utils/progressionUtils";
 import { mergeIdenticalSections } from "../../utils/batchReanalysis";
+import { analisarComMotor, analisarSecao } from "@/utils/motorReanalysis";
 import SongEditForm from "./SongEditForm";
 import ManualNotes from "../analysis/ManualNotes";
 import TheoryAnalysisExport from "../analysis/TheoryAnalysisExport";
@@ -155,6 +155,8 @@ export default function SongDetails({ song: initialSong, onClose, initialTab = "
   const computedPredominant = useMemo(() => {
     const progs = progressions.filter(p => p.progression_name);
     if (progs.length === 0) return { name: song.predominant_progression, pattern: song.predominant_progression_pattern };
+    // o motor já pondera pelos acordes explicados e pelas repetições: vale o resultado dele
+    if (song.analysis_engine && progs.some(p => p.progression_name === song.predominant_progression)) return { name: song.predominant_progression, pattern: song.predominant_progression_pattern };
 
     const sectionWeights = {
       'refrão': 3, 'refrao': 3, 'chorus': 3,
@@ -179,7 +181,7 @@ export default function SongDetails({ song: initialSong, onClose, initialTab = "
       if (data.score > maxScore) { maxScore = data.score; best = { name, pattern: data.pattern }; }
     }
     return best || { name: song.predominant_progression, pattern: song.predominant_progression_pattern };
-  }, [progressions, song.predominant_progression, song.predominant_progression_pattern]);
+  }, [progressions, song.analysis_engine, song.predominant_progression, song.predominant_progression_pattern]);
 
   const useFlats = song.main_key ? preferFlatsForKey(song.main_key) : false;
 
@@ -242,7 +244,10 @@ export default function SongDetails({ song: initialSong, onClose, initialTab = "
   const handleQuickEditProgression = async (index, { chords, pattern }) => {
     const updatedProgressions = progressions.map((p, i) => {
       if (i !== index) return p;
-      return { ...p, chords, pattern };
+      // acordes corrigidos: o motor refaz graus, nome e preparações desta seção
+      const mudou = JSON.stringify(chords) !== JSON.stringify(p.chords || []);
+      const nova = mudou ? analisarSecao(p, chords, knownProgressions) : null;
+      return { ...p, ...(nova || {}), chords, pattern: nova && pattern === (p.pattern || "") ? nova.pattern : pattern };
     });
 
     // Calcula dados da progressão editada para registrar no LearningPattern
@@ -543,58 +548,19 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
     }
   };
 
-  // Identifica progressões usando o algoritmo determinístico (calculatePatternFromChords + findProgressionMatch)
-  // SEM IA - usa apenas o banco de progressões cadastradas para máxima precisão
+  // Identifica as progressões com o Motor Harmônico, direto da cifra (sem IA)
   const handleIdentifyProgressions = async () => {
-    const currentProgressions = song.progressions || [];
-    if (currentProgressions.length === 0) {
-      alert('Esta música não possui progressões para identificar. Use "Analisar Progressões" primeiro.');
-      return;
-    }
-    if (knownProgressions.length === 0) {
-      alert('Banco de progressões vazio. Cadastre progressões primeiro em Progressões.');
-      return;
-    }
-
     setIsIdentifying(true);
     try {
-      const songKey = song.main_key || 'C';
-
-      const updatedProgressions = currentProgressions.map((prog) => {
-        const chords = Array.isArray(prog.chords) ? prog.chords : [];
-        const progKey = prog.key || songKey;
-
-        // 1) Tenta calcular o pattern a partir dos acordes reais
-        let pattern = prog.pattern || null;
-        if (chords.length > 0) {
-          const calculated = calculatePatternFromChords(chords, progKey);
-          if (calculated) pattern = calculated;
-        }
-
-        if (!pattern) return prog; // sem pattern, não altera
-
-        // Anotações de análise (queda melódica / subida cromática)
-        const descentNotes = getAnalysisNotes(chords, progKey) || (prog.notes || null);
-
-        // 2) Busca o nome no banco usando o algoritmo determinístico
-        const matchResult = findProgressionMatchUtil(pattern, knownProgressions, [], prog.section || '');
-
-        if (matchResult) {
-          return {
-            ...prog,
-            pattern,
-            notes: descentNotes,
-            progression_name: matchResult.progression_name,
-            variation_name: matchResult.variation_name || null,
-          };
-        }
-
-        // 3) Sem match: mantém o pattern calculado mas limpa o nome para não exibir nome errado
-        return { ...prog, pattern, notes: descentNotes, progression_name: null };
-      });
-
-      await updateSongMutation.mutateAsync({ progressions: updatedProgressions });
-      setProgressions(updatedProgressions.map((p, i) => ({ ...p, _tempId: `prog_${i}_${Date.now()}` })));
+      const registros = knownProgressions.length > 0 ? knownProgressions : await base44.entities.Progression.list();
+      const r = analisarComMotor(song, registros);
+      if (r.skipped) {
+        alert(`Não foi possível identificar: ${r.reason}.`);
+        return;
+      }
+      await updateSongMutation.mutateAsync(r.updates);
+      setSong(prev => ({ ...prev, ...r.updates }));
+      setProgressions(r.updates.progressions.map((p, i) => ({ ...p, _tempId: `prog_${i}_${Date.now()}` })));
       setIdentifySuccess(true);
       setTimeout(() => setIdentifySuccess(false), 4000);
     } catch (err) {

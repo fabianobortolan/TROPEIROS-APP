@@ -107,15 +107,27 @@ function ProgressionRow({ prog, index, onEdit }) {
           <div className="h-8 w-px bg-[#D4C5B0] hidden sm:block" />
 
           {/* Nome da progressão */}
-          <div className="flex items-center gap-1.5 flex-1">
+          <div className="flex items-center gap-x-1.5 gap-y-1 flex-wrap flex-1 min-w-[180px]">
             <Award className="w-4 h-4 text-[#D4AF37] flex-shrink-0" />
             <span className="font-semibold text-[#6B5437] text-sm">
               {prog.progression_name
                 ? prog.progression_name.toUpperCase()
-                : <span className="text-[#A68A64] italic text-xs">Não identificada</span>}
+                : <span className="text-[#A68A64] italic text-xs">
+                    {prog.confidence === 'fora do catálogo'
+                      ? `Fora do catálogo${prog.cell ? ` — ciclo ${prog.cell}` : ''}`
+                      : fromMotor && prog.confidence === null ? 'Acorde único' : 'Não identificada'}
+                  </span>}
             </span>
+            {prog.progression_name && prog.confidence && (
+              <span
+                title={`${Math.round((prog.coverage || 0) * 100)}% dos acordes desta seção são explicados pelas progressões encontradas`}
+                className={`whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-semibold border ${prog.confidence === 'alta' ? 'bg-green-50 text-green-700 border-green-300' : prog.confidence === 'média' ? 'bg-yellow-50 text-yellow-700 border-yellow-300' : 'bg-red-50 text-red-700 border-red-300'}`}
+              >
+                confiança {prog.confidence}
+              </span>
+            )}
             {prog.variation_name && (
-              <span className="text-xs text-[#A68A64]">({prog.variation_name})</span>
+              <span className="basis-full text-xs text-[#A68A64]">{prog.variation_name}</span>
             )}
           </div>
 

@@ -11,7 +11,7 @@ import { ArrowLeft, Loader2, Music, CheckCircle, AlertCircle, Search, RotateCcw,
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { identifySongProgressions, reanalyzeSongWithIA } from "@/utils/batchReanalysis";
+import { reanalyzeSongWithIA } from "@/utils/batchReanalysis";
 import { analisarComMotor, isSertaneja, MOTOR_VERSION, salvarComRetry, pausa } from "@/utils/motorReanalysis";
 import { queryClientInstance } from "@/lib/query-client";
 
@@ -30,7 +30,7 @@ const GENRE_LABELS = {
 const BATCH_SIZE = 3; // músicas por lote (para não sobrecarregar a API)
 const BATCH_SIZE_IDENTIFY = 10; // identificação rápida pode processar mais de uma vez
 const BATCH_SIZE_MOTOR = 10; // motor harmônico: determinístico, só gravação no banco
-const MOTOR_PAUSA_MS = 400; // pausa entre gravações para não estourar o limite de taxa do Base44
+const MOTOR_PAUSA_MS = 50; // o Supabase não tem o limite de taxa do Base44; a pausa só mantém a tela responsiva
 
 export default function ReanaliseEmLote() {
   const navigate = useNavigate();
@@ -98,7 +98,7 @@ export default function ReanaliseEmLote() {
     });
   };
 
-  // mode: 'motor' (Motor Harmônico) | 'identify' (rápido antigo) | 'ia' (LLM)
+  // mode: 'motor' (Motor Harmônico) | 'identify' (motor, qualquer gênero) | 'ia' (LLM)
   const runBatch = async (ids, mode) => {
     setIsRunning(true);
     setProgress(0);
@@ -139,7 +139,7 @@ export default function ReanaliseEmLote() {
           const result = mode === 'motor'
             ? analisarComMotor(song, knownProgressions)
             : mode === 'identify'
-              ? identifySongProgressions(song, knownProgressions, learningPatterns)
+              ? analisarComMotor(song, knownProgressions)
               : await reanalyzeSongWithIA(
                   song,
                   knownProgressions,
@@ -273,7 +273,7 @@ export default function ReanaliseEmLote() {
               <div className="bg-gradient-to-r from-[#8B6F47]/10 to-[#D4AF37]/10 border border-[#D4AF37]/40 rounded-xl p-4 space-y-3">
                 <p className="font-semibold text-[#8B6F47] flex items-center gap-2">
                   <Zap className="w-4 h-4 text-[#D4AF37]" />
-                  Métodos antigos — toda a biblioteca ({songs.length} músicas)
+                  Toda a biblioteca ({songs.length} músicas)
                 </p>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <Button
@@ -283,7 +283,7 @@ export default function ReanaliseEmLote() {
                     className="flex-1 border-[#9CAF88] text-[#8B6F47] hover:bg-[#9CAF88]/10 font-semibold gap-2"
                   >
                     <Zap className="w-4 h-4" />
-                    Identificar Progressões (antigo)
+                    Identificar com o motor (todas)
                   </Button>
                   <Button
                     onClick={handleReanalizeAll}

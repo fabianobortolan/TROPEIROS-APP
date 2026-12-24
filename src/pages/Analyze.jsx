@@ -14,6 +14,7 @@ import { Upload, Music, FileAudio, Loader2, ArrowLeft, CheckCircle, AlertCircle,
 import BuscarCifraModal from "../components/songs/BuscarCifraModal";
 import { normalizePattern, findProgressionMatch as findProgressionMatchUtil, calculatePatternFromChords, getAnalysisNotes } from "@/utils/progressionUtils";
 import { validarCifra } from "@/utils/cifraValidator";
+import { comMotor } from "@/utils/motorReanalysis";
 import CifraAlertBadge from "../components/songs/CifraAlertBadge";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -783,7 +784,7 @@ EXECUTE A ANÁLISE AGORA.`;
         predominant_progression_pattern: null
       };
 
-      const createdSong = await base44.entities.Song.create(songData);
+      const createdSong = await base44.entities.Song.create(comMotor(songData, knownProgressions));
       
       console.log("✅ ESTRUTURA SALVA! ID:", createdSong.id);
 
@@ -900,7 +901,7 @@ EXECUTE A ANÁLISE AGORA.`;
       console.log("     - Progressões:", songData.progressions.length);
 
       console.log("\n4️⃣ Chamando API para criar música...");
-      const result = await base44.entities.Song.create(songData);
+      const result = await base44.entities.Song.create(comMotor(songData, knownProgressions));
       
       console.log("\n✅ MÚSICA SALVA COM SUCESSO!");
       console.log("   ID:", result.id);

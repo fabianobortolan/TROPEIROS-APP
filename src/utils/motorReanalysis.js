@@ -2,7 +2,7 @@
 // Determinístico, roda no navegador, não usa IA nem créditos.
 import { analisarMusica, catalogoDoApp } from "@/lib/motorHarmonico";
 
-export const MOTOR_VERSION = "motorHarmonico 1.2";
+export const MOTOR_VERSION = "motorHarmonico 2.0";
 
 export const isSertaneja = (song) => String(song?.genre_style || "").startsWith("sertanejo_");
 
@@ -16,7 +16,7 @@ const slim = (arr, keys) => (arr || []).map((o) => {
 // registros = lista da entidade Progression (catálogo do app).
 export function analisarComMotor(song, registros) {
   if (!song?.cifra_text || !song.cifra_text.trim()) return { skipped: true, reason: "Sem cifra" };
-  const res = analisarMusica(song.cifra_text, song.main_key, catalogoDoApp(registros || []));
+  const res = analisarMusica(song.cifra_text, song.main_key, registros?.length ? catalogoDoApp(registros) : undefined);
   if (!res.ok) return { skipped: true, reason: res.warnings?.[0] || "Cifra sem acordes reconhecíveis" };
 
   const progressions = res.sections.map((s) => ({
@@ -35,6 +35,11 @@ export function analisarComMotor(song, registros) {
     lines: slim(s.lines, ["type", "kind", "voice", "chords", "text"]),
     borrowed: slim(s.borrowed, ["chord", "degree", "text"]),
     cadences: slim(s.cadences, ["type", "text"]),
+    coverage: s.coverage, // parte dos graus explicada pelas progressões (0 a 1)
+    confidence: s.confidence, // alta | média | baixa | fora do catálogo | null (acorde único)
+    cell: s.cell, // ciclo que se repete, quando está fora do catálogo
+    regions: s.regions, // trechos de tom dentro da seção
+    all_progressions: slim(s.progressions, ["name", "variation", "segment", "start", "end"]),
   }));
 
   const updates = {
@@ -51,6 +56,25 @@ export function analisarComMotor(song, registros) {
     updates.progressions_backup = song.progressions;
   }
   return { updates, warnings: res.warnings || [] };
+}
+
+// Refaz a análise de UMA seção quando os acordes dela são corrigidos à mão.
+export function analisarSecao(prog, chords, registros) {
+  const r = analisarComMotor({ cifra_text: `[${prog.section || "Seção"}]\n${chords.join(" ")}`, main_key: prog.modulated_key || prog.key, progressions: [] }, registros);
+  const nova = r.skipped ? null : r.updates.progressions[0];
+  return nova ? { ...nova, section: prog.section, key: prog.key, modulated_key: nova.modulated_key || prog.modulated_key || null } : null;
+}
+
+// Músicas que estão sendo CRIADAS: se a cifra tem acordes, as progressões vêm do motor
+// (mesma leitura do resto do app). Sem cifra legível, devolve os dados como vieram.
+export function comMotor(songData, registros) {
+  try {
+    const r = analisarComMotor({ ...songData, progressions: [], progressions_backup: [] }, registros);
+    return r.skipped ? songData : { ...songData, ...r.updates };
+  } catch (e) {
+    console.warn("Motor harmônico não aplicado:", e);
+    return songData;
+  }
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

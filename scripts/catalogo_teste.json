@@ -1,0 +1,343 @@
+[
+{
+"name": "BOMBADONA",
+"pattern": "I-V-vi-IV",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": []
+},
+{
+"name": "CADÊNCIA ANDALUZA",
+"pattern": "i-VII-VI-V",
+"tipo": "linear",
+"modo": "menor",
+"variations": []
+},
+{
+"name": "CADÊNCIA PREPARATÓRIA",
+"pattern": "ii-V-I",
+"tipo": "linear",
+"modo": "maior",
+"variations": [
+{
+"name": "COM PARTIDA NO I",
+"pattern": "I-ii-V-I"
+},
+{
+"name": "ii–V SECUNDÁRIO",
+"pattern": "ii/X-V7/X-X"
+}
+]
+},
+{
+"name": "CANÇAO",
+"pattern": "I-ii-IV-V",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": []
+},
+{
+"name": "CHÃO",
+"pattern": "I-IV-I",
+"tipo": "vocabulario",
+"modo": "maior",
+"variations": []
+},
+{
+"name": "Chão Menor",
+"pattern": "i-iv-i",
+"tipo": "vocabulario",
+"modo": "menor",
+"variations": [
+{
+"name": "CHÃO MENOR PARTINDO DO iv",
+"pattern": "iv-i"
+},
+{
+"name": "CHÃO MENOR ABERTO",
+"pattern": "i-iv"
+},
+{
+"name": "CHÃO MENOR REPETIDO",
+"pattern": "iv-i-iv"
+}
+]
+},
+{
+"name": "CICLO DAS QUINTAS",
+"pattern": "iii-vi-ii-V-I",
+"tipo": "linear",
+"modo": "maior",
+"variations": [
+{
+"name": "COM DOMINANTES SECUNDÁRIAS",
+"pattern": "III7-VI7-II7-V7-I"
+}
+]
+},
+{
+"name": "Ciclo Menor",
+"pattern": "i-VII-III",
+"tipo": "ciclo",
+"modo": "menor",
+"variations": [
+{
+"name": "CICLO MENOR PARTINDO DO VI",
+"pattern": "VI-III-VII-i"
+},
+{
+"name": "CICLO MENOR PARTINDO DO iv",
+"pattern": "iv-VII-III"
+}
+]
+},
+{
+"name": "Descida Cromática",
+"pattern": "N/A",
+"tipo": "linha",
+"modo": "ambos",
+"variations": []
+},
+{
+"name": "EMOCIONAL",
+"pattern": "I-vi-iii-IV",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": [
+{
+"name": "EMOCIONAL PARTINDO DO IV",
+"pattern": "IV-I-vi-iii"
+},
+{
+"name": "EMOCIONAL PARTINDO DO vi",
+"pattern": "vi-iii-IV-I"
+},
+{
+"name": "EMOCIONAL PARTINDO DO iii",
+"pattern": "iii-IV-I-vi"
+},
+{
+"name": "ORDEM ALTERNATIVA I-iii-vi-IV",
+"pattern": "I-iii-vi-IV"
+}
+]
+},
+{
+"name": "FLAMENCO",
+"pattern": "vi-V-IV-iii",
+"tipo": "linear",
+"modo": "maior",
+"variations": [
+{
+"name": "Cadência Andaluza (Modo Menor)",
+"pattern": "i-VII-VI-V"
+},
+{
+"name": "Contexto Frígio",
+"pattern": "iv-III-II-I"
+},
+{
+"name": "Variação Modal (Pink Floyd)",
+"pattern": "i-bVII-bVI-iv"
+},
+{
+"name": "Expansão com Acordes de Passagem",
+"pattern": "iv-III7-VI-II-I"
+}
+]
+},
+{
+"name": "PACHELBEL",
+"pattern": "I-V-vi-iii-IV-I-IV-V",
+"tipo": "linear",
+"modo": "maior",
+"variations": [
+{
+"name": "PACHELBEL CURTA",
+"pattern": "I-V-vi-iii"
+}
+]
+},
+{
+"name": "POP ALTERNATIVO",
+"pattern": "I-III-vi-IV",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": []
+},
+{
+"name": "POP DRAMATICO",
+"pattern": "I-III-IV-iv",
+"tipo": "linear",
+"modo": "maior",
+"variations": []
+},
+{
+"name": "POP MELODICO",
+"pattern": "I-iii-IV-V",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": []
+},
+{
+"name": "QUADRADINHO",
+"pattern": "I-vi-ii-V",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": [
+{
+"name": "QUADRADINHO COM DOMINANTE SECUNDÁRIA",
+"pattern": "I-VI7-ii-V7"
+}
+]
+},
+{
+"name": "Queda Melódica",
+"pattern": "N/A",
+"tipo": "linha",
+"modo": "ambos",
+"variations": []
+},
+{
+"name": "RAIZ",
+"pattern": "I-IV-V-I",
+"tipo": "vocabulario",
+"modo": "maior",
+"variations": [
+{
+"name": "RAIZ COM IV NO MEIO",
+"pattern": "I-IV-I-V"
+},
+{
+"name": "RAIZ COM PREPARAÇÃO DO IV",
+"pattern": "I-I7-IV-V7-I"
+},
+{
+"name": "RAIZ COM DOMINANTE DA DOMINANTE",
+"pattern": "I-IV-II7-V7-I"
+}
+]
+},
+{
+"name": "RAIZ MENOR",
+"pattern": "i-iv-V-i",
+"tipo": "vocabulario",
+"modo": "menor",
+"variations": [
+{
+"name": "RAIZ MENOR COM PREPARAÇÃO DO iv",
+"pattern": "i-I7-iv-V7-i"
+},
+{
+"name": "TERRA MENOR COM SUBDOMINANTE",
+"pattern": "i-V7-iv-i"
+},
+{
+"name": "TERRA MENOR COM SUBDOMINANTE ABERTA",
+"pattern": "i-V7-iv"
+},
+{
+"name": "TERRA MENOR PARTINDO DO iv",
+"pattern": "iv-i-V7-i"
+}
+]
+},
+{
+"name": "ROCK FOLK",
+"pattern": "I-V-IV-V",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": []
+},
+{
+"name": "Subida Cromática",
+"pattern": "N/A",
+"tipo": "linha",
+"modo": "ambos",
+"variations": []
+},
+{
+"name": "TERRA",
+"pattern": "I-V-I",
+"tipo": "vocabulario",
+"modo": "maior",
+"variations": [
+{
+"name": "TERRA SIMPLES",
+"pattern": "I-V"
+},
+{
+"name": "RESOLUÇÃO TERRA",
+"pattern": "V-I"
+},
+{
+"name": "TERRA COMPLETA",
+"pattern": "I-V-I"
+},
+{
+"name": "TERRA INVERTIDA",
+"pattern": "V-I-V"
+},
+{
+"name": "TERRA COM DOMINANTE 7",
+"pattern": "I-V7-I"
+},
+{
+"name": "RESOLUÇÃO COM 7",
+"pattern": "V7-I"
+},
+{
+"name": "TERRA ABERTA",
+"pattern": "I-V7"
+},
+{
+"name": "TERRA REPETIDA",
+"pattern": "I-V-I-V-I"
+},
+{
+"name": "TERRA REPETIDA COM 7",
+"pattern": "I-V7-I-V7-I"
+},
+{
+"name": "TERRA ALTERNADA",
+"pattern": "I-V7-I-V7"
+},
+{
+"name": "TERRA INVERTIDA COM 7",
+"pattern": "V7-I-V7-I"
+}
+]
+},
+{
+"name": "Terra Menor",
+"pattern": "i-V7-i",
+"tipo": "vocabulario",
+"modo": "menor",
+"variations": [
+{
+"name": "RESOLUÇÃO TERRA MENOR",
+"pattern": "V7-i"
+}
+]
+},
+{
+"name": "TRISTEZA",
+"pattern": "ii-vi-IV-V",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": [
+{
+"name": "TRISTEZA PARTINDO DO VI",
+"pattern": "vi-IV-V-ii"
+},
+{
+"name": "TRISTEZA PARTINDO DO IV",
+"pattern": "IV-V-ii-vi"
+},
+{
+"name": "TRISTEZA PARTINDO DO V",
+"pattern": "V-ii-vi-IV"
+}
+]
+}
+]

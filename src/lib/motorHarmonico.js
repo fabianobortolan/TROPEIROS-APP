@@ -1,22 +1,21 @@
 // =====================================================================
 // motorHarmonico.js — Motor de análise de progressões harmônicas
-// App Tropeiros do Bebedouro (Base44)  ·  versão 1.2 (nov/2026)
+// App Tropeiros do Bebedouro  ·  versão 2.0 (dez/2026)
 //
-// 1.2: tom cadastrado só é trocado com folga clara (e nunca pelo homônimo);
-//      V7→I pesa mais que tríade V→I (não confunde I com IV); terça de picardia;
-//      seções menores casam também pelo relativo maior; padrões 'ambos' em menor
-//      (ii–V–i); ciclos de quintas diatônicos (com elo de trítono) até a tônica;
-//      dominante secundária com resolução deceptiva tratada como preparação;
-//      modulação local exige folga ≥4 e afirmação do novo tom; linhas podem
-//      dividir o acorde de chegada com a progressão.
+// 2.0 (o que mudou em relação à 1.2):
+//   · LEITURA: gramática única e rígida de acorde (palavras como DE, DA, BEM não são
+//     mais lidas como acorde); linhas com anotação ("REMATE:", "(ULTIMA PARTE)", "2X",
+//     "E!", "D ↓", "E7-D", "GD") deixam de ser descartadas ou lidas pela metade.
+//   · TOM: o cadastrado vale sempre que a música começa nele ou o sustenta; a modulação
+//     é localizada ACORDE A ACORDE (uma seção pode ter dois tons).
+//   · PROGRESSÕES: a seção é dividida em trechos e escolhe-se a combinação que explica
+//     mais acordes. Antes bastava um acorde a mais para a seção ficar sem nome, ou um
+//     ii–V–I de 3 acordes dava nome a uma seção inteira.
+//   · CONFIANÇA: cada seção diz quanto dos acordes foi explicado (coverage) e o nível
+//     (alta, média, baixa). Abaixo da metade o motor não dá nome: mostra o ciclo real.
 //
-// Sem dependências. Funciona no navegador ou em função de backend (Deno/Node).
+// Sem dependências. Testes: node scripts/teste_motor.mjs
 // Entrada : texto da cifra (cifra_text) + tom cadastrado (main_key, opcional)
-// Saída   : análise por seção — graus em ordem, função de cada acorde,
-//           acordes de preparação (dominantes secundárias, ii–V, SubV,
-//           diminutos de passagem), empréstimos modais, linhas de baixo
-//           (caída/subida, cromática ou diatônica), cadências, cadeias de
-//           quintas, e a progressão do catálogo reconhecida COM a variação.
 // =====================================================================
 
 // ---------------------------------------------------------------- notas
@@ -27,7 +26,7 @@ const FLAT_KEYS = new Set([5, 10, 3, 8, 1]); // F Bb Eb Ab Db (maiores)
 const mod12 = (n) => ((n % 12) + 12) % 12;
 
 function parsePitch(s) {
-  const m = /^([A-Ga-g])([#b]?)/.exec(s);
+  const m = /^([A-G])([#b]?)/.exec(s);
   if (!m) return null;
   let pc = NOTE_PC[m[1].toUpperCase()];
   if (m[2] === '#') pc += 1;
@@ -43,46 +42,32 @@ export function noteName(pc, keyPc = 0, keyMinor = false) {
 // -------------------------------------------------------------- acordes
 // qualidade: 'M' maior, 'm' menor, 'dim', 'hdim' (meio-diminuto), 'aug', 'sus'
 // seventh  : null | 'b7' | 'maj7' | 'dim7' | '6'
+const CHORD_RE = /^([A-G])([#b]?)((?:maj7|min|dim|aug|sus|add|°|º|ø|\+|-(?=\d)|M|m|o|\/?[#b]?(?:13|11|9|7|6|5|4|2)(?:M|\+|-(?!\d))?)*)(?:\/([A-G][#b]?))?$/;
 export function parseChord(raw) {
   if (!raw) return null;
-  let s = raw.trim().replace(/[()]/g, '');
-  if (!s) return null;
-  const p = parsePitch(s);
-  if (!p) return null;
-  let rest = s.slice(p.len);
-  let bass = null;
-  const slash = rest.lastIndexOf('/');
-  if (slash >= 0) {
-    const b = parsePitch(rest.slice(slash + 1));
-    if (b && rest.slice(slash + 1).length === b.len) {
-      bass = b.pc;
-      rest = rest.slice(0, slash);
-    } else if (!/^\/?\d/.test(rest.slice(slash + 1))) {
-      return null;
-    }
-  }
-  // Cifras em CAIXA ALTA (padrão do app): "BM", "C#M" = menor. "7M" continua = maj7.
-  rest = rest.replace(/^M(?![A-Z0-9])/, 'm').replace(/^M(?=\d)(?!7)/, 'm');
-  if (/^MIN/i.test(rest)) rest = 'm' + rest.slice(3);
-  const r = rest;
-  let quality = 'M', seventh = null, ext = r;
-  if (/^(m7b5|m7\(b5\)|ø)/.test(r)) { quality = 'hdim'; seventh = 'b7'; }
-  else if (/^(°|º|o(?!\w)|dim)/i.test(r)) { quality = 'dim'; if (/7/.test(r)) seventh = 'dim7'; }
-  else if (/^(\+|aug|5\+|\(#5\))/i.test(r)) { quality = 'aug'; }
+  // "BB7M", "EB/G": bemol escrito em caixa alta
+  const m = CHORD_RE.exec(String(raw).trim().replace(/[()]/g, '').replace(/^([A-G])B(?![a-z])/, '$1b'));
+  if (!m) return null;
+  const root = parsePitch(m[1] + m[2]).pc;
+  const bass = m[4] ? parsePitch(m[4]).pc : null;
+  // Cifras em CAIXA ALTA (padrão do app): "BM", "C#M", "AM7" = menor. "7M" continua = maj7.
+  let r = m[3].replace(/^MIN/i, 'm').replace(/^M/, 'm').replace(/^-/, 'm');
+  let quality = 'M', seventh = null;
+  if (/^(m.*(b5|5-|-5)|ø)/.test(r)) { quality = 'hdim'; seventh = 'b7'; }
+  else if (/^(°|º|o|dim)/.test(r)) { quality = 'dim'; if (/7/.test(r)) seventh = 'dim7'; }
+  else if (/^(aug|5\+|#5|\+)/.test(r)) { quality = 'aug'; if (/7/.test(r)) seventh = 'b7'; }
   else if (/^m(?!aj)/.test(r)) {
     quality = 'm';
-    if (/^m(7M|maj7|\(7M\)|\+7)/.test(r)) seventh = 'maj7';
+    if (/^m(7M|maj7|\+7)/.test(r)) seventh = 'maj7';
     else if (/^m6/.test(r)) seventh = '6';
     else if (/^m(7|9|11|13)/.test(r)) seventh = 'b7';
   } else {
-    if (/^(sus|4)/.test(r)) quality = 'sus';
+    if (/^4|sus|\/4/.test(r)) quality = 'sus';
     if (/(7M|maj7|M7|7\+)/.test(r)) seventh = 'maj7';
-    else if (/^(6|69|6\/9)/.test(r)) seventh = '6';
-    else if (/(^|sus\d?|4)(7|9|11|13)/.test(r) || /^(7|9|11|13)/.test(r)) seventh = 'b7';
+    else if (/^6/.test(r)) seventh = '6';
+    else if (/^(sus\d?|4)?(7|9|11|13)/.test(r)) seventh = 'b7';
   }
-  if (!/^[0-9a-zA-Z#b+°º()\/ø\-]*$/.test(r)) return null;
-  if (/[h-zH-Z]/.test(r.replace(/(m|maj|M|dim|aug|sus|add|o|ø|min)/g, ''))) return null;
-  return { raw: raw.trim(), root: p.pc, quality, seventh, ext, bass: bass ?? p.pc, hasSlash: bass !== null };
+  return { raw: String(raw).trim(), root, quality, seventh, ext: r, bass: bass ?? root, hasSlash: bass !== null };
 }
 
 const isDominantQuality = (c) => (c.quality === 'M' && c.seventh !== 'maj7' && c.seventh !== '6') || (c.quality === 'sus' && c.seventh === 'b7');
@@ -90,22 +75,50 @@ const isMinorish = (c) => c.quality === 'm' || c.quality === 'hdim';
 const isDim = (c) => c.quality === 'dim';
 
 // ------------------------------------------------------------- parse da cifra
-const TOKEN_IGNORE = /^(\||\|\||x\d+|\d+x|%|-|–|\(|\)|\.{2,}|:)$/i;
+// sinais que podem aparecer entre os acordes sem mudar a harmonia
+const NEUTRO = /^([-–—.:,;/\\|*!↓↑~_"']+|\(?\d+\s*[xX]\)?|[xX]\d+|\d+)$/;
+// palavras de roteiro que o acervo escreve na linha dos acordes
+const ANOTACAO = /^(BIS|REMATES?|ARRANJO|SOLO|PONTEADO|RECORTADO|INTROD?U?[CÇ]?[AÃ]?O?|FINAL|FIM|PARTE|[UÚ]LTIMA|PRIMEIRA|SEGUNDA|FRASE|REPETE|REPETIR|IGUAL|EM|BRANCO|ARPEJO|DO|DA|VEZ(ES)?|VOLTA|PAUSA|PARADA?|RITMO|DEDILHADO)$/i;
+const FORTE = /^[A-G]([#b]|m|7|9|°|º|dim|sus|\/)/; // acorde que não se confunde com letra ("A", "E", "EM")
 
-function tokenizeChordLine(line) {
-  const toks = line.replace(/[|]/g, ' ').replace(/\(([^)]*)\)/g, ' $1 ').split(/\s+/).filter(Boolean);
-  if (!toks.length) return null;
-  const out = [];
-  for (const t of toks) {
-    if (t === '%') { out.push('%'); continue; }
-    if (TOKEN_IGNORE.test(t)) continue;
-    const c = parseChord(t);
-    if (!c) return null; // linha com texto -> não é linha de acordes
-    out.push(c);
-  }
-  return out.length ? out : null;
+// token colado ("E7-D", "GD", "BDm", "...F#7") → lista de acordes, ou null se for palavra
+function lerToken(t) {
+  let u = t.replace(/[!↓↑*,;:"'.]+$/g, '').replace(/^[.\-–:"'↓↑]+/, '');
+  if (!u) return [];
+  const c = parseChord(u);
+  if (c && !/^[A-G][#b]?-$/.test(u)) return [c];
+  if (/^[A-G][#b]?-$/.test(u)) return [parseChord(u.slice(0, -1))];
+  const hif = u.split(/[-–]/).filter(Boolean);
+  if (hif.length > 1) { const cs = hif.map(parseChord); return cs.every(Boolean) ? cs : null; }
+  // dois acordes sem espaço: só aceita quando não forma palavra (DE, DA, BEM… ficam de fora)
+  const dois = /^([A-G][#b]?[m7]?)([A-G][#b]?[m7]?)$/.exec(u);
+  if (dois && !/^(DE|DA|FE|BE|CE|GE|AE|EA|FA|BA|CA|GA|AC|AD|AF|AB|AG|EG|EF|ED|EB|EC|DAM|DEM)$/.test(u)) return [parseChord(dois[1]), parseChord(dois[2])];
+  return null;
 }
 
+export function tokenizeChordLine(line) {
+  if (/-{4,}/.test(line)) return null; // linha de tablatura
+  const limpa = line.replace(/\[[^\]]*\]/g, ' ').replace(/\([^)]*PREPARA[^)]*\)/gi, ' ').replace(/[|()]/g, ' ');
+  const toks = limpa.split(/\s+/).filter(Boolean);
+  const out = []; let palavras = 0, notas = 0, fortes = 0, estranhas = 0;
+  for (const t of toks) {
+    if (t === '%') { out.push('%'); continue; }
+    if (NEUTRO.test(t)) continue;
+    if (/^EM$/.test(t) && toks.some((x) => /^BRANCO/i.test(x))) { notas++; continue; }
+    const cs = lerToken(t);
+    if (cs) { cs.forEach((c) => { out.push(c); if (FORTE.test(c.raw)) fortes++; }); continue; }
+    palavras++;
+    if (ANOTACAO.test(t.replace(/[.:,;!]+$/, ''))) notas++; else estranhas++;
+  }
+  if (!out.some((x) => x !== '%')) return out.length && !palavras ? out : null;
+  if (!palavras) return out;
+  // com palavras: precisa ter acorde inconfundível e só anotação de roteiro
+  if (fortes && !estranhas) return out;
+  if (fortes >= 3 && fortes > estranhas * 2) return out;
+  return null;
+}
+
+const ROTULO_SOLTO = /^\s*(INTRO[A-ZÇÃ]*\.?|SOLO|FINAL|REFR[AÃ]O|VERSO|PONTE)\s*:\s*(.*)$/i;
 export function parseCifra(text) {
   const sections = [];
   let cur = null, auto = 0, pendingSplit = false;
@@ -121,6 +134,9 @@ export function parseCifra(text) {
       pendingSplit = false;
       line = tag[2] || '';
       if (!line.trim()) continue;
+    } else {
+      const solto = ROTULO_SOLTO.exec(line);
+      if (solto && tokenizeChordLine(solto[2])) { open(solto[1]); pendingSplit = false; line = solto[2]; }
     }
     if (!line.trim()) { if (cur && cur.events.length && cur.auto) pendingSplit = true; continue; }
     const toks = tokenizeChordLine(line);
@@ -130,7 +146,8 @@ export function parseCifra(text) {
       continue;
     }
     if (!cur) open(`Parte ${++auto}`, true);
-    else if (pendingSplit) { open(`Parte ${++auto}`, true); }
+    // linha em branco só separa partes automáticas que já têm conteúdo (≥ 3 acordes)
+    else if (pendingSplit && cur.events.length >= 3) { open(`Parte ${++auto}`, true); }
     pendingSplit = false;
     for (const t of toks) {
       if (t === '%') { const last = cur.events[cur.events.length - 1]; if (last) cur.events.push(last); }
@@ -201,9 +218,12 @@ export function parseKey(k) {
   const p = parsePitch(k.trim());
   if (!p) return null;
   const rest = k.trim().slice(p.len);
-  return { tonic: p.pc, minor: /^m(?!aj)/.test(rest) || /^M$/.test(rest) && false };
+  return { tonic: p.pc, minor: /^(m(?!aj)|M$)/.test(rest) };
 }
 export function keyName(key) { return noteName(key.tonic, key.tonic, key.minor) + (key.minor ? 'm' : ''); }
+
+// acorde maior fora do campo cuja quinta abaixo é grau do campo (ex.: E em Dó, V do vi)
+const preparaGrau = (c, key) => isDominantQuality(c) && ['m', 'M'].some((q) => inField({ root: mod12(c.root - 7), quality: q }, key));
 
 function scoreKey(evs, key) {
   let s = 0;
@@ -212,6 +232,7 @@ function scoreKey(evs, key) {
     if (inField(c, key)) s += 1;
     else if (n && isDominantQuality(c) && mod12(c.root - n.root) === 7) s += 0.5; // dominante secundária
     else if (borrowed(c, key)) s += 0.25;
+    else if (preparaGrau(c, key)) s += 0.25; // dominante secundária que não resolve no alvo
     else s -= 0.75;
     // cadência na tônica
     // cadência V→I: V7 é marca forte do tom; tríade maior → tônica é fraca (I→IV também tem esse desenho)
@@ -246,17 +267,78 @@ export function detectKey(evs, hint, opts = {}) {
     const best = cands[0];
     // homônimo (Em × E): mesmo centro tonal; o modo cadastrado prevalece e as seções no outro modo viram "troca de modo"
     const homonimo = best.key.tonic === hint.tonic && best.key.minor !== hint.minor;
-    if (h !== best && (homonimo || h.score >= best.score - Math.max(3, 0.12 * Math.abs(best.score)))) {
+    // a música abre na tônica cadastrada: o cadastro prevalece (ex.: Tocando em Frente, Sol mixolídio)
+    const abre = evs[0] && evs[0].root === hint.tonic && triadQ(evs[0]) === (hint.minor ? 'm' : 'M');
+    if (h !== best && (homonimo || abre || h.score >= best.score - Math.max(3, 0.12 * Math.abs(best.score)))) {
       return { key: h.key, score: h.score, runnerUp: best, hintKept: true };
     }
   }
   return { key: cands[0].key, score: cands[0].score, runnerUp: cands[1] };
 }
 
+// Caminho de tons acorde a acorde (Viterbi): devolve o tom de cada acorde da música.
+// Mudar de tom custa caro dentro da seção e menos na virada de seção; só fica a mudança
+// que se afirma (tônica presente + cadência ou repouso nela) e explica melhor o trecho.
+function emissao(c, n, key) {
+  const tq = key.minor ? 'm' : 'M';
+  const iv = mod12(c.root - key.tonic);
+  let e;
+  if (inField(c, key)) e = iv === 0 && triadQ(c) === tq ? 1.3 : 1;
+  else if (n && isDominantQuality(c) && mod12(c.root - n.root) === 7 && inField(n, key)) e = 0.6;
+  else if (isDim(c)) e = 0.3;
+  else if (borrowed(c, key)) e = 0.1;
+  else if (preparaGrau(c, key)) e = 0.1;
+  else e = -1;
+  if (n && iv === 7 && isDominantQuality(c) && mod12(n.root - key.tonic) === 0 && triadQ(n) === tq) e += c.seventh === 'b7' ? 1 : 0.4;
+  return e;
+}
+export function caminhoDeTons(secs, home) {
+  const evs = [], sec = [];
+  secs.forEach((seq, i) => seq.forEach((c) => { evs.push(c); sec.push(i); }));
+  const K = [];
+  for (let t = 0; t < 12; t++) for (const minor of [false, true]) K.push({ tonic: t, minor });
+  const h = K.findIndex((k) => k.tonic === home.tonic && k.minor === home.minor);
+  // abrir e, sobretudo, fechar a seção na tônica é marca de tom
+  const N = evs.length, em = evs.map((c, i) => K.map((k, j) => {
+    const t = c.root === k.tonic && triadQ(c) === (k.minor ? 'm' : 'M');
+    return emissao(c, evs[i + 1], k) + (j === h ? 0.15 : 0) + (k.minor === home.minor ? 0.05 : 0) + (t && sec[i] !== sec[i - 1] ? 0.6 : 0) + (t && sec[i] !== sec[i + 1] ? 1 : 0);
+  }));
+  let v = K.map((_, j) => em[0][j] - (j === h ? 0 : 1.8));
+  const back = [];
+  for (let i = 1; i < N; i++) {
+    const custo = sec[i] !== sec[i - 1] ? 1.8 : 5;
+    let b = 0; for (let j = 1; j < K.length; j++) if (v[j] > v[b]) b = j;
+    const nv = [], bk = [];
+    for (let j = 0; j < K.length; j++) {
+      const muda = v[b] - custo;
+      if (v[j] >= muda) { nv[j] = v[j] + em[i][j]; bk[j] = j; } else { nv[j] = muda + em[i][j]; bk[j] = b; }
+    }
+    v = nv; back.push(bk);
+  }
+  let j = v.indexOf(Math.max(...v)); const path = [j];
+  for (let i = N - 2; i >= 0; i--) { j = back[i][j]; path.unshift(j); }
+  // valida cada trecho fora do tom principal
+  for (let a = 0; a < N;) {
+    let z = a; while (z + 1 < N && path[z + 1] === path[a]) z++;
+    if (path[a] !== h) {
+      const k = K[path[a]], tq = k.minor ? 'm' : 'M';
+      const isT = (c) => c && c.root === k.tonic && triadQ(c) === tq;
+      const cad = evs.slice(a, z).some((c, i) => isT(evs[a + i + 1]) && mod12(c.root - k.tonic) === 7 && isDominantQuality(c));
+      let ganho = 0; for (let i = a; i <= z; i++) ganho += em[i][path[a]] - em[i][h];
+      
+      if (z - a + 1 < 4 || !(cad || isT(evs[z])) || !evs.slice(a, z + 1).some(isT) || ganho < 3) for (let i = a; i <= z; i++) path[i] = h;
+    }
+    a = z + 1;
+  }
+  const out = secs.map(() => []);
+  path.forEach((p, i) => out[sec[i]].push(p === h ? home : K[p]));
+  return out;
+}
+
 // ---------------------------------------------------------------- análise funcional
 // Para cada acorde: grau, função e papel (preparação, empréstimo, passagem…)
 export function analyzeFunctions(seq, key, nextAfter = null) {
-  const out = seq.map((c) => ({ chord: c.raw, c, degree: degreeLabel(c, key), role: null, func: null, target: null, transparent: false }));
+  const out = seq.map((c) => ({ chord: c.raw, c, degree: degreeLabel(c, key), raw: degreeLabel(c, key), role: null, func: null, target: null, transparent: false }));
   for (let i = 0; i < out.length; i++) {
     const a = out[i], c = a.c;
     const n = (out[i + 1] || (nextAfter ? { c: nextAfter } : null))?.c || null;
@@ -274,8 +356,11 @@ export function analyzeFunctions(seq, key, nextAfter = null) {
         a.func = funcOf(iv, key);
       } else if (diat && c.seventh === 'b7' && diatonicSeventhIsMinor7(c, key) && !(iv === 7)) {
         a.func = funcOf(iv, key);
+      } else if (!c.seventh && borrowed(c, key) && !inField(n, key)) {
+        a.func = 'emp'; a.role = 'empréstimo modal — ' + borrowed(c, key);
       } else {
-        a.func = 'Dsec'; a.target = targetLbl; a.transparent = true;
+        a.func = 'Dsec'; a.target = targetLbl;
+        a.transparent = !(iv === 0 && !key.minor); // I7 continua sendo o I (e prepara o IV)
         a.degree = (c.seventh ? 'V7/' : 'V/') + targetLbl;
         a.role = `dominante secundária — prepara o ${targetLbl}` + (iv === 0 && !key.minor ? ' (I com sétima vira V7/IV)' : '');
       }
@@ -412,7 +497,7 @@ export function findLines(seq, key) {
         const usesSlash = seq.slice(i, j + 1).some((c) => c.hasSlash);
         lines.push({
           type: dir < 0 ? 'caída' : 'subida', kind, voice: label, slash: usesSlash,
-          chords: seq.slice(i, j + 1).map((c) => c.raw), notes: pcs.map(name),
+          at: i, chords: seq.slice(i, j + 1).map((c) => c.raw), notes: pcs.map(name),
           text: `${dir < 0 ? 'Caída' : 'Subida'} ${kind} ${label === 'baixo' ? 'no baixo' : 'nas fundamentais'}: ${pcs.map(name).join(' → ')} (${seq.slice(i, j + 1).map((c) => c.raw).join(' ')})`,
         });
         i = j;
@@ -512,147 +597,225 @@ const cmpDeg = (d) => normDeg(d).replace(/[°ø]/g, '');
 function degEq(a, b) { return cmpDeg(a) === cmpDeg(b); }
 // padrão 'ambos' aplicado em tom menor: a tônica I vira i (ii–V–I → ii–V–i)
 const toMinorTok = (t) => (t === 'I' ? 'i' : t);
-
-function findSeq(pattern, skel, allowRotation, minLen) {
-  const hits = [];
-  const n = pattern.length;
-  const rots = allowRotation ? n : 1;
-  for (let r = 0; r < rots; r++) {
-    const pat = pattern.slice(r).concat(pattern.slice(0, r));
-    for (let len = n; len >= (minLen || n); len--) {
-      const p = pat.slice(0, len);
-      for (let i = 0; i + len <= skel.length; i++) {
-        let ok = true;
-        for (let k = 0; k < len; k++) if (!degEq(skel[i + k], p[k])) { ok = false; break; }
-        if (ok) hits.push({ start: i, end: i + len - 1, rotation: r, len, full: len === n });
-      }
-      if (hits.length) break;
-    }
-  }
-  return hits;
-}
+const PRIMARIOS = ['I', 'IV', 'V', 'i', 'iv', 'v'];
 
 // Converte o padrão do catálogo do app ("I – V – vi – iii", "I-V7-I", "IV vi V I") em tokens
 export function patternTokens(p) {
   return String(p || '').replace(/[–—]/g, '-').split(/[\s,\-]+/).map((t) => t.trim()).filter((t) => t && t !== 'N/A');
 }
 
-export function matchProgressions(an, key, catalogo = CATALOGO_PADRAO) {
-  // esqueleto: remove preparações transparentes e repetições consecutivas,
-  // guardando de que trecho da seção original cada grau veio
-  const skel = [], spans = [];
-  an.forEach((a, i) => {
-    if (a.transparent) return;
-    const d = normDeg(a.degree);
-    if (skel.length && skel[skel.length - 1] === d) { spans[spans.length - 1][1] = i; return; }
-    skel.push(d); spans.push([i, i]);
+// Elementos da seção: cada acorde com o grau real (raw) e se é preparação (transparente).
+function elementos(an, key) {
+  return an.map((a, i) => {
+    let deg = cmpDeg(a.raw);
+    // terça de picardia: I maior no fim de trecho menor vale como i
+    const picardia = key.minor && deg === 'I' && !a.transparent && i === an.length - 1;
+    if (picardia) deg = 'i';
+    return { deg, t: a.transparent, i, picardia, dom: a.func === 'Dsec' };
   });
-  const anRange = (s, e) => [s === 0 ? 0 : spans[s][0], e === skel.length - 1 ? an.length - 1 : spans[e][1]];
-  const vocabRes = [], seqRes = [];
-  const lineRes = [];
-  // caída/subida longa vira progressão (Queda Melódica / Descida Cromática / Subida Cromática)
-  for (const ln of findLines(an.map((a) => a.c), key)) {
-    if (ln.voice === 'voz interna') continue;
-    const name = ln.type === 'caída' ? (ln.kind === 'cromática' ? 'Descida Cromática' : 'Queda Melódica') : (ln.kind === 'cromática' ? 'Subida Cromática' : null);
-    if (!name) continue;
-    const minLen = ln.kind === 'cromática' ? 3 : 4;
-    if (ln.chords.length < minLen) continue;
-    const s0 = an.findIndex((a, i) => an.slice(i, i + ln.chords.length).map((x) => x.chord).join(' ') === ln.chords.join(' '));
-    if (s0 < 0) continue;
-    lineRes.push({ name, type: 'line', entry: { name, priority: 2 }, anStart: s0, anEnd: s0 + ln.chords.length - 1, cover: ln.chords.length, len: ln.chords.length, line: ln, start: -1, end: -1 });
+}
+
+// Anda no padrão a partir do elemento i0. Preparações e repetições do mesmo grau não quebram.
+// Devolve, para cada quantidade de graus consumidos, onde termina e quantas substituições houve.
+function andar(els, i0, tokAt, max, aceitaSub) {
+  const fins = []; let i = i0, k = 0, prev = null, sub = 0, dentro = 0; // dentro: preparações que ocupam grau do padrão
+  while (i < els.length && k < max) {
+    const e = els[i], tok = tokAt(k);
+    if (e.deg === tok) { k++; prev = tok; if (e.t) dentro++; fins.push({ k, end: i, sub, dentro }); i++; continue; }
+    // vi trocado por VI7 (V7/ii) etc.: a dominante secundária ocupa o lugar do grau menor
+    if (aceitaSub && e.dom && sub <= Math.floor(k / aceitaSub) && prev !== null && /^(ii|iii|vi)$/.test(tok) && e.deg === tok.toUpperCase() && tokAt(k + 1) === ({ vi: 'ii', ii: 'V', iii: 'vi' })[tok]) { k++; prev = tok; sub++; fins.push({ k, end: i, sub, dentro }); i++; continue; }
+    if (prev !== null && (e.t || e.deg === prev)) { if (!e.t) fins[fins.length - 1].end = i; i++; continue; }
+    break;
   }
-  const inLine = new Set();
-  lineRes.filter((l) => l.cover >= 4).forEach((l) => { for (let k = l.anStart; k <= l.anEnd; k++) inLine.add(k); });
-  // grau do esqueleto que só aparece dentro de uma caída/subida é passagem, não sai do campo
-  const skelInLine = spans.map(([a0, a1]) => { for (let k = a0; k <= a1; k++) if (!inLine.has(k)) return false; return true; });
-  // leitura pelo relativo maior (seções menores): mesmo esqueleto, graus contados a partir do relativo
+  return fins;
+}
+
+// graus do tom menor contados pelo relativo maior
+const DO_MENOR = { i: 'vi', ii: 'vii', III: 'I', iv: 'ii', v: 'iii', V: 'III', VI: 'IV', VII: 'V' };
+const canonico = (toks) => toks.map((_, r) => toks.slice(r).concat(toks.slice(0, r)).join('-')).sort()[0];
+// o trecho dá ao menos duas voltas completas no ciclo?
+const temVoltas = (graus, ciclo) => ciclo.some((_, r) => { for (let i = 0; i + 2 * ciclo.length <= graus.length; i++) if (Array.from({ length: 2 * ciclo.length }, (_x, k) => graus[i + k] === ciclo[(r + k) % ciclo.length]).every(Boolean)) return true; return false; });
+
+// Seções que alternam I e i (tônica maior e menor) no mesmo trecho: se a leitura normal
+// explica pouco, lê as duas tônicas como o mesmo centro e registra a mistura.
+export function matchProgressions(an, key, catalogo = CATALOGO_PADRAO) {
+  const r = casar(elementos(an, key), an, key, catalogo);
+  const graus = new Set(an.map((a) => cmpDeg(a.raw)));
+  if (r.coverage >= 0.7 || !graus.has('I') || !graus.has('i')) return r;
+  const M = { tonic: key.tonic, minor: false };
+  const an2 = analyzeFunctions(an.map((a) => a.c), M);
+  const els = elementos(an2, M).map((e) => (e.deg === 'i' ? { ...e, deg: 'I' } : e));
+  const r2 = casar(els, an2, M, catalogo);
+  if (r2.coverage < r.coverage + 0.2) return r;
+  r2.matches.forEach((m) => { m.variation = ['alternando tônica maior e menor', ...(m.variation || '').split('; ').filter((v) => v && v !== 'com empréstimo i')].join('; '); });
+  return { ...r2, skeleton: r.skeleton };
+}
+
+function casar(els, an, key, catalogo) {
+  // núcleo: graus que contam para a cobertura (sem preparações nem repetição imediata)
+  const nuc = [];
+  els.forEach((e) => { if (!e.t && !(nuc.length && nuc[nuc.length - 1].deg === e.deg)) nuc.push({ deg: e.deg, a: e.i }); });
+  const skel = nuc.map((n) => n.deg);
+  if (!nuc.length) return { skeleton: skel, matches: [], coverage: 0 };
+  const nucDe = els.map((e) => { let r = -1; nuc.forEach((n, j) => { if (n.a <= e.i) r = j; }); return r; }); // núcleo a que cada acorde pertence
+  const ultimoDe = (n) => { let r = nuc[n].a; els.forEach((e) => { if (!e.t && nucDe[e.i] === n) r = e.i; }); return r; };
+  const segs = [];
+  const add = (o, s, e) => { // s,e em índices de acorde
+    const n0 = els[s].t ? nucDe[s] + 1 : nucDe[s], n1 = nucDe[e];
+    if (n0 > n1 || n0 < 0) return;
+    segs.push({ ...o, s, e, n0, n1 });
+  };
   const relKey = key.minor ? { tonic: mod12(key.tonic + 3), minor: false } : null;
-  const relSkel = relKey ? spans.map(([a0]) => normDeg(degreeLabel(an[a0].c, relKey))) : null;
-    for (const e of catalogo) {
-    if (e.mode === 'major' && key.minor) {
-      if (e.type === 'vocab' || !relSkel) continue;
-      if (e.pattern.every((d) => ['I', 'IV', 'V'].includes(normDeg(d)))) continue; // RAIZ/ROCK no relativo não faz sentido
-      const hitsR = findSeq(e.pattern, relSkel, e.type === 'loop', e.partial || e.pattern.length);
-      for (const h of hitsR) seqRes.push({ ...h, name: e.name, type: e.type, entry: { ...e, priority: (e.priority || 0) - 1 }, cover: h.len, relative: keyName(relKey), relSkel });
-      continue;
-    }
-    if (e.mode === 'minor' && !key.minor) continue;
+  const relEls = relKey ? els.map((e) => ({ ...e, deg: cmpDeg(degreeLabel(an[e.i].c, relKey)) })) : null;
+  const inicio = (E, i) => i === 0 || E[i].t || E[i - 1].t || E[i - 1].deg !== E[i].deg;
+
+  for (const e of catalogo) {
+    const doModo = e.mode === 'any' || (e.mode === 'minor') === key.minor;
     if (e.type === 'vocab') {
-      if (!skel.length) continue;
-      const set = new Set(skel);
-      if (!e.required.every((r) => set.has(r))) continue;
-      const out = skel.filter((d, i) => !e.allowed.includes(d) && !skelInLine[i]);
-      const outShare = out.length / skel.length;
-      if (out.length === 0 || (outShare <= 0.15 && new Set(out).size <= 2)) {
-        vocabRes.push({ entry: e, name: e.name, type: 'vocab', start: 0, end: skel.length - 1, cover: skel.length - out.length, outside: [...new Set(out)] });
+      if (!doModo) continue;
+      for (let i = 0; i < els.length; i++) {
+        if (els[i].t || !inicio(els, i)) continue;
+        const vistos = new Set();
+        for (let j = i; j < els.length; j++) {
+          if (els[j].t) continue;
+          if (!e.allowed.includes(els[j].deg)) break;
+          vistos.add(els[j].deg);
+          if (!e.required.every((r) => vistos.has(r))) continue;
+          const n = nucDe[j] - nucDe[i] + 1;
+          if (n >= 3 || n === nuc.length) add({ name: e.name, type: 'vocab', entry: e, w: 0.9 }, i, j);
+        }
       }
       continue;
     }
-    const pat = key.minor && e.mode === 'any' ? e.pattern.map(toMinorTok) : e.pattern;
-    let hits = findSeq(pat, skel, e.type === 'loop', e.partial || e.pattern.length);
-    if (e.type === 'loop' && e.pattern.every((d) => ['I', 'IV', 'V', 'i', 'iv'].includes(d))) {
-      // ciclo só de graus primários: exige duas voltas seguidas, senão é só RAIZ
-      hits = hits.filter((h) => hits.some((o) => o.start === h.start + e.pattern.length && o.rotation === h.rotation)).map((h) => ({ ...h, end: h.end + e.pattern.length, len: h.len * 2 }));
+    if (!doModo && !(e.mode === 'major' && key.minor)) continue;
+    const rel = !doModo;
+    // ciclo só de I/IV/V (ROCK FOLK) já é RAIZ: o vocabulário prevalece e o ciclo vira variação
+    if (e.pattern.every((d) => PRIMARIOS.includes(d))) continue;
+    const E = rel ? relEls : els;
+    for (const forma of [{ pattern: e.pattern, nome: null, type: e.type }, ...(e.formas || [])]) {
+      const pat = e.mode === 'any' && key.minor ? forma.pattern.map(toMinorTok) : forma.pattern;
+      const n = pat.length, loop = forma.type === 'loop';
+      const min = loop ? n : (n >= 7 ? 5 : n === 5 ? 4 : n);
+      for (let r = 0; r < (loop ? n : 1); r++) for (let i = 0; i < E.length; i++) {
+        if (!inicio(E, i) || (E[i].t && E[i].deg !== pat[r])) continue;
+        const fins = andar(E, i, (k) => pat[(r + k) % n], loop ? Infinity : n, loop && n >= 4 && !rel ? n : 0);
+        for (const f of fins) if (f.k >= min) add({ name: e.name, type: forma.type, entry: e, pat, forma, rotation: r, len: f.k, sub: f.sub, relative: rel ? keyName(relKey) : null, extra: 0.8 * (f.sub + f.dentro) - (f.sub ? 0.1 : 0), w: 1 - (rel ? 0.03 : 0) - (forma.fundida ? 0.08 : forma.nome ? 0.01 : 0) }, i, f.end);
+      }
     }
-    for (const h of hits) seqRes.push({ ...h, name: e.name, type: e.type, entry: e, cover: h.len });
   }
-  // cadeia de quintas com dominantes secundárias vira progressão CICLO DAS QUINTAS
+  // ii–V–I na forma em que o sertanejo usa: pode abrir no I (e no V) e repetir o par ii–V
+  // antes de resolver; no fim da seção pode ficar suspenso no V
+  const cp = catalogo.find((c) => c.type === 'linear' && c.pattern.join('-') === (key.minor && c.mode === 'minor' ? 'ii-V-i' : 'ii-V-I') && (c.mode === 'any' || (c.mode === 'minor') === key.minor));
+  if (cp) {
+    const T = key.minor ? 'i' : 'I';
+    for (let a = 0; a < nuc.length; a++) {
+      let j = a;
+      if (skel[j] === T) j++;
+      if (skel[j] === 'V') j++;
+      let pares = 0;
+      while (skel[j] === 'ii' && skel[j + 1] === 'V') { pares++; j += 2; }
+      if (!pares) continue;
+      const resolve = skel[j] === T, fim = resolve ? j : j - 1;
+      if ((!resolve && j < nuc.length) || fim - a + 1 < 3) continue;
+      add({ name: cp.name, type: 'linear', entry: cp, pat: cp.pattern, len: 3, w: 0.97, cadencia: [pares > 1 && `ii–V repetido ${pares}×`, !resolve && 'suspensa no V'].filter(Boolean).join('; ') }, nuc[a].a, fim + 1 < nuc.length ? ultimoDe(fim) : an.length - 1);
+    }
+  }
   for (const ch of findFifthChains(an)) {
     if (!ch.withSecondary && ch.links < 4) continue; // diatônico só com 4+ elos
-    const e = catalogo.find((x) => x.name === 'CICLO DAS QUINTAS') || { name: 'CICLO DAS QUINTAS', priority: 6 };
-    seqRes.push({ name: e.name, type: 'chain', entry: e, anStart: ch.anStart, anEnd: ch.anEnd, cover: ch.links + 1, len: ch.links + 1, chain: ch, start: -1, end: -1 });
+    const e = catalogo.find((x) => x.name === 'CICLO DAS QUINTAS') || { name: 'CICLO DAS QUINTAS' };
+    // com dominantes secundárias o valor é o nº de acordes da cadeia (as preparações SÃO a progressão)
+    add({ name: e.name, type: 'chain', entry: e, chain: ch, w: 1, extra: an.slice(ch.anStart, ch.anEnd + 1).filter((x) => x.transparent).length * 0.8 }, ch.anStart, ch.anEnd);
   }
-  seqRes.push(...lineRes);
-  // escolhe trechos sem sobreposição: maior cobertura, prioridade, mais cedo
-  seqRes.sort((x, y) => (y.cover * 10 + (y.entry.priority || 0)) - (x.cover * 10 + (x.entry.priority || 0)) || (x.start - y.start));
-  const usedAn = new Array(an.length).fill(false);
-  const chosen = [];
-  for (const r of seqRes) {
-    const [s0, e0] = (r.type === 'chain' || r.type === 'line') ? [r.anStart, r.anEnd] : anRange(r.start, r.end);
-    // linhas (caída/subida) podem dividir o acorde de chegada/partida com outra progressão
-    const [i0, i1] = r.type === 'line' ? [s0 + 1, e0 - 1] : [s0, e0];
-    let free = true; for (let k = i0; k <= i1; k++) if (usedAn[k] === true) free = false;
-    if (!free) continue;
-    for (let k = s0; k <= e0; k++) usedAn[k] = (r.type === 'line' && (k === s0 || k === e0)) ? (usedAn[k] || 'edge') : true;
-    r.anStart = s0; r.anEnd = e0;
-    chosen.push(r);
+  for (const ln of findLines(an.map((a) => a.c), key)) {
+    if (ln.voice === 'voz interna' || (ln.type === 'subida' && ln.kind !== 'cromática')) continue;
+    const name = ln.type === 'subida' ? 'Subida Cromática' : ln.kind === 'cromática' ? 'Descida Cromática' : 'Queda Melódica';
+    const so1ario = an.slice(ln.at, ln.at + ln.chords.length).every((a) => PRIMARIOS.includes(cmpDeg(a.raw)));
+    if (so1ario && ln.chords.length < 4) continue;
+    add({ name, type: 'line', entry: { name }, line: ln, w: 0.65 }, ln.at, ln.at + ln.chords.length - 1);
   }
-  chosen.sort((x, y) => x.anStart - y.anStart);
-  const seqCover = chosen.reduce((t, r) => t + r.cover, 0);
-  vocabRes.sort((x, y) => y.cover - x.cover || (y.entry.priority || 0) - (x.entry.priority || 0));
-  const voc = vocabRes[0];
-  let final;
-  // vocabulário (TERRA/CHÃO/RAIZ) vence quando explica a seção tão bem quanto os ciclos;
-  // ciclos só se impõem se cobrirem mais (ex.: refrão com vi/ii/iii)
-  if (voc && (voc.cover >= seqCover || seqCover < 4)) {
-    voc.anStart = 0; voc.anEnd = an.length - 1;
-    final = [voc, ...chosen.filter((c) => c.type === 'chain' || c.type === 'line' || (c.entry.pattern || []).some((d) => !voc.entry.allowed.includes(d)))];
-  } else final = chosen;
-  return { skeleton: skel, matches: final.map((m) => describeMatch(m, an, skel)) };
+
+  // escolhe a combinação de trechos que explica mais graus (programação dinâmica);
+  // um trecho pode começar no grau em que o anterior terminou (o I que fecha e abre)
+  const PEN = 1, VAGO = 0.25, N = nuc.length; // custo de cada trecho e de cada grau sem explicação
+  const best = Array.from({ length: N + 1 }, () => ({ v: 0, prev: null, seg: null }));
+  const porFim = Array.from({ length: N }, () => []);
+  segs.forEach((g) => porFim[g.n1].push(g));
+  for (let k = 1; k <= N; k++) {
+    best[k] = { v: best[k - 1].v - VAGO, prev: k - 1, seg: null };
+    for (const g of porFim[k - 1]) {
+      const novos = g.n1 - g.n0 + 1;
+      const val = (x) => x * g.w - PEN + (g.extra || 0);
+      const a = best[g.n0].v + val(novos);
+      if (a > best[k].v + 1e-9) best[k] = { v: a, prev: g.n0, seg: g };
+      if (novos > 2 && g.n0 + 1 < k && best[g.n0 + 1].seg) { // divide o grau de virada
+        const b = best[g.n0 + 1].v + val(novos - 1);
+        if (b > best[k].v + 1e-9) best[k] = { v: b, prev: g.n0 + 1, seg: g };
+      }
+    }
+  }
+  let escolha = [];
+  for (let k = N; k > 0;) { const b = best[k]; if (b.seg) escolha.unshift({ ...b.seg }); k = b.prev; }
+
+  // TERRA/CHÃO/RAIZ vizinhos com no máximo 1 grau estranho no meio são a mesma progressão
+  const vocabs = catalogo.filter((c) => c.type === 'vocab' && (c.mode === 'minor') === key.minor);
+  const juntas = [];
+  for (const g of escolha) {
+    const p = juntas[juntas.length - 1];
+    if (p && p.type === 'vocab' && g.type === 'vocab' && g.n0 - p.n1 <= 2) {
+      const fora = [...(p.fora || []), ...nuc.slice(p.n1 + 1, g.n0).map((x) => x.deg)];
+      const tam = g.n1 - p.n0 + 1;
+      const graus = new Set(skel.slice(p.n0, g.n1 + 1).filter((d) => !fora.includes(d)));
+      const v = vocabs.filter((c) => c.required.every((r) => graus.has(r)) && [...graus].every((d) => c.allowed.includes(d)))[0];
+      if (v && fora.length / tam <= 0.2) { Object.assign(p, { n1: g.n1, e: g.e, fora, name: v.name, entry: v }); continue; }
+    }
+    juntas.push(g);
+  }
+  escolha = juntas;
+  const cob = new Array(N).fill(false);
+  escolha.forEach((g) => { for (let k = g.n0; k <= g.n1; k++) if (!(g.fora || []).includes(skel[k])) cob[k] = true; });
+  const ciclosPrim = catalogo.filter((c) => c.type === 'loop' && c.pattern.every((d) => PRIMARIOS.includes(d)) && (c.mode === 'minor') === key.minor);
+  escolha.forEach((g) => {
+    if (g.type === 'vocab') g.ciclo = ciclosPrim.find((c) => temVoltas(skel.slice(g.n0, g.n1 + 1), c.pattern))?.name;
+    if (key.minor && g.type === 'loop' && !g.relative && g.pat.length >= 4) {
+      const maior = canonico(g.pat.map((d) => DO_MENOR[d] || d));
+      const eq = catalogo.find((c) => c.mode === 'major' && c.type === 'loop' && [c, ...(c.formas || [])].some((f) => canonico(f.pattern) === maior));
+      if (eq) g.equivale = `equivale a ${eq.name} no relativo maior (${keyName(relKey)})`;
+    }
+  });
+  return { skeleton: skel, matches: escolha.map((g) => describeMatch(g, an, skel)), coverage: cob.filter(Boolean).length / N };
 }
 
 function describeMatch(m, an, skel) {
   const e = m.entry;
-  const seg = an.slice(m.anStart, m.anEnd + 1);
+  const seg = an.slice(m.s, m.e + 1);
   const parts = [];
   if (m.relative) parts.push(`no relativo maior (${m.relative})`);
-  if (m.type === 'loop' && m.rotation) parts.push(`partindo do ${e.pattern[m.rotation]}`);
-  if ((m.type === 'linear' || m.type === 'loop') && !m.full && e.partial) parts.push(`parcial (${m.len} de ${e.pattern.length} graus)`);
-  if (m.type === 'vocab' && m.outside?.length) parts.push(`com ${m.outside.join(', ')} fora do campo ${e.name}`);
+  if (m.forma?.nome) parts.push(m.forma.nome);
+  if (m.type === 'loop' && m.rotation && !/partindo/i.test(m.forma?.nome || '')) parts.push(`partindo do ${m.pat[m.rotation]}`);
+  if (m.equivale) parts.push(m.equivale);
+  if (m.cadencia) parts.push(m.cadencia);
+  if (m.ciclo) parts.push(`na volta do ${m.ciclo}`);
+  if (m.type === 'linear' && m.len < m.pat.length) parts.push(`parcial (${m.len} de ${m.pat.length} graus)`);
+  if (m.type === 'vocab' && m.fora?.length) parts.push(`com ${[...new Set(m.fora)].join(', ')} de passagem`);
   if (m.type === 'chain') parts.push(`${m.chain.links} elos, ${m.chain.withSecondary ? 'com dominantes secundárias' : 'diatônico'}`);
   if (m.type === 'line') parts.push(`${m.line.kind} ${m.line.voice === 'baixo' ? 'no baixo' : 'nas fundamentais'}: ${m.line.notes.join(' → ')}`);
   const tags = new Set();
-  seg.forEach((x) => {
-    if ((x.func === 'Dsec' || x.func === 'DsecDec') && m.type !== 'chain' && m.type !== 'line') tags.add('com preparação ' + x.degree);
+  if (m.type !== 'chain' && m.type !== 'line') seg.forEach((x) => {
+    if (x.func === 'Dsec' || x.func === 'DsecDec') tags.add('com preparação ' + x.degree);
     if (x.func === 'SubV') tags.add('com SubV ' + x.degree);
     if (x.func?.startsWith('dim')) tags.add('com diminuto de passagem');
     if (x.func === 'iiSec') tags.add('com ii–V secundário ' + x.degree);
-    if (x.func === 'emp') tags.add('com empréstimo ' + x.degree);
-    if (x.prepRole && /ii cadencial/.test(x.prepRole) && !x.transparent && !(e.pattern || []).includes('ii') && m.type !== 'chain') tags.add('com ii cadencial');
+    if (x.func === 'emp' && !(m.fora || []).includes(cmpDeg(x.raw))) tags.add(cmpDeg(x.raw) === 'I' ? 'com terça de picardia' : 'com empréstimo ' + x.degree);
   });
   const variation = [...parts, ...tags].join('; ') || null;
-  const segment = m.type === 'vocab' ? skel.join('-') : (m.type === 'chain' || m.type === 'line') ? seg.map((x) => x.degree).join('-') : skel.slice(m.start, m.end + 1).join('-') + (m.relative ? ` (= ${m.relSkel.slice(m.start, m.end + 1).join('-')} em ${m.relative})` : '');
-  return { name: e.name, type: m.type, start: m.anStart, end: m.anEnd, segment, variation };
+  const segment = m.type === 'chain' || m.type === 'line' ? seg.map((x) => x.degree).join('-') : skel.slice(m.n0, m.n1 + 1).join('-');
+  return { name: e.name, type: m.type, start: m.s, end: m.e, weight: m.n1 - m.n0 + 1 - (m.fora || []).length, segment, variation };
+}
+
+// menor ciclo que gera o esqueleto (com resto parcial), ex.: ii-IV-I-ii-IV-I → "ii-IV-I ×2"
+function celula(skel) {
+  for (let n = 2; n <= skel.length / 2; n++) if (skel.every((d, i) => d === skel[i % n])) return `${skel.slice(0, n).join('-')} ×${Math.floor(skel.length / n)}`;
+  return null;
 }
 
 // ---------------------------------------------------------------- análise completa
@@ -668,58 +831,74 @@ export function analisarMusica(cifraText, mainKey, catalogo = CATALOGO_PADRAO) {
     const rel = hint.minor !== key.minor && mod12(hint.tonic + (hint.minor ? 3 : -3)) === key.tonic;
     warnings.push(`Tom cadastrado ${mainKey} × tom detectado ${keyName(key)}${rel ? ' (relativo — conferir onde a música repousa)' : ''}`);
   }
+  const seqs = secs.map((s) => collapse(s.events));
+  const tons = caminhoDeTons(seqs, key);
   const seen = new Map();
   const sections = [];
   secs.forEach((s, idx) => {
-    const seq = collapse(s.events);
-    const sig = seq.map((c) => c.raw).join(' ');
+    const seq = seqs[idx];
     const base = s.name.replace(/\s*\d+$/, '').trim();
-    const sigKey = base + '|' + sig;
+    const sigKey = base + '|' + seq.map((c) => c.raw).join(' ');
     if (seen.has(sigKey)) { seen.get(sigKey).repeats++; return; }
-    // tom local (modulação / troca de modo)
-    let lk = key;
-    if (seq.length >= 4) {
-      const loc = detectKey(seq, key);
-      const glob = scoreKey(seq, key);
-      const k2 = loc.key;
-      const isT = (c) => mod12(c.root - k2.tonic) === 0 && triadQ(c) === (k2.minor ? 'm' : 'M');
-      // o novo tom precisa se afirmar: cadência V→I nele ou a seção repousar na sua tônica
-      const afirma = seq.some((c, i) => i > 0 && isT(c) && mod12(seq[i - 1].root - k2.tonic) === 7 && isDominantQuality(seq[i - 1])) || isT(seq[seq.length - 1]);
-      if ((k2.tonic !== key.tonic || k2.minor !== key.minor) && loc.score - glob >= 4 && afirma) lk = k2;
-    }
     const nextSec = secs[idx + 1]?.events[0] || null;
-    const an = analyzeFunctions(seq, lk, nextSec);
-    const prog = matchProgressions(an, lk, catalogo);
+    // rabo curto no homônimo (verso em Lm que fecha em Lá) é terça de picardia, não modulação
+    const tz = tons[idx], fim = tz[tz.length - 1];
+    let ini = tz.length; while (ini > 0 && tz[ini - 1] === fim) ini--;
+    if (ini > 0 && tz.length - ini < 4 && tz[ini - 1].tonic === fim.tonic && tz[ini - 1].minor) for (let i = ini; i < tz.length; i++) tz[i] = tz[ini - 1];
+    // trechos de tom constante dentro da seção
+    const regs = [];
+    seq.forEach((c, i) => { const k = tons[idx][i]; const r = regs[regs.length - 1]; if (r && r.key === k) r.seq.push(c); else regs.push({ key: k, seq: [c], at: i }); });
+    const partes = regs.map((r, i) => {
+      const depois = regs[i + 1]?.seq[0] || nextSec;
+      const an = analyzeFunctions(r.seq, r.key, depois);
+      return { ...r, an, prog: matchProgressions(an, r.key, catalogo) };
+    });
+    const an = partes.flatMap((p) => p.an);
+    const progressions = partes.flatMap((p) => p.prog.matches.map((m) => ({ ...m, start: m.start + p.at, end: m.end + p.at })));
+    const fora = partes.filter((p) => p.key !== key).sort((a, b) => b.seq.length - a.seq.length)[0];
+    const nNuc = partes.reduce((t, p) => t + p.prog.skeleton.length, 0);
+    const coverage = nNuc ? partes.reduce((t, p) => t + p.prog.coverage * p.prog.skeleton.length, 0) / nNuc : 0;
     const sec = {
       section: s.name,
       key: keyName(key),
-      modulated_key: lk === key ? null : keyName(lk),
-      modulation_type: lk === key ? null : modulationType(key, lk),
+      modulated_key: fora ? keyName(fora.key) : null,
+      modulation_type: fora ? modulationType(key, fora.key) : null,
+      regions: partes.map((p) => ({ key: keyName(p.key), from: p.seq[0].raw, to: p.seq[p.seq.length - 1].raw, start: p.at, end: p.at + p.seq.length - 1 })),
       chords: seq.map((c) => c.raw),
       degrees: an.map((a) => a.degree),
       pattern: an.map((a) => a.degree).join(' – '),
       functions: an.map((a) => ({ chord: a.chord, degree: a.degree, func: a.func, role: a.role })),
-      preparations: findPreparations(an),
+      preparations: partes.flatMap((p) => findPreparations(p.an)),
       borrowed: an.filter((a) => a.func === 'emp').map((a) => ({ chord: a.chord, degree: a.degree, text: a.role })),
       chromatic: an.filter((a) => a.func === 'crom').map((a) => ({ chord: a.chord, degree: a.degree })),
-      lines: findLines(seq, lk),
-      fifth_chains: findFifthChains(an),
-      cadences: findCadences(an, lk),
-      skeleton: prog.skeleton.join('-'),
-      progressions: prog.matches,
+      lines: partes.flatMap((p) => findLines(p.seq, p.key)),
+      fifth_chains: partes.flatMap((p) => findFifthChains(p.an)),
+      cadences: partes.flatMap((p, i) => findCadences(p.an, p.key, i === partes.length - 1)),
+      skeleton: partes.map((p) => p.prog.skeleton.join('-')).join(' | '),
+      cell: partes.length === 1 ? celula(partes[0].prog.skeleton) : null,
+      single_chord: nNuc <= 1,
+      progressions,
+      coverage: Math.round(coverage * 100) / 100,
       repeats: 1,
     };
-    // nome principal da seção: a progressão de acordes; a linha (caída/subida) só se for a única
-    const principal = sec.progressions.find((p) => p.type !== 'line') || sec.progressions[0];
+    // nome da seção = progressão que explica mais acordes (somando os trechos de mesmo nome);
+    // com menos da metade explicada o motor não arrisca nome
+    const soma = {};
+    progressions.forEach((p) => { soma[p.name] = (soma[p.name] || 0) + p.weight * (p.type === 'line' ? 0.6 : 1); });
+    const [nome] = Object.entries(soma).sort((a, b) => b[1] - a[1])[0] || [];
+    // TERRA/CHÃO/RAIZ são definidas pelos graus que usam: exigem um pouco mais de cobertura
+    const vocab = progressions.some((p) => p.name === nome && p.type === 'vocab');
+    const principal = nome && coverage >= (vocab ? 0.6 : 0.5) ? progressions.filter((p) => p.name === nome).sort((a, b) => b.weight - a.weight)[0] : null;
     sec.progression_name = principal?.name || null;
     sec.variation_name = principal?.variation || null;
+    sec.confidence = sec.single_chord ? null : !principal ? 'fora do catálogo' : coverage >= 0.85 ? 'alta' : coverage >= 0.6 ? 'média' : 'baixa';
     sec.notes = buildNotes(sec);
     seen.set(sigKey, sec);
     sections.push(sec);
   });
-  // predominante: pondera pelo nº de acordes coberto × repetições
+  // predominante: nº de graus explicados × repetições (só seções nomeadas)
   const tally = {};
-  sections.forEach((s) => s.progressions.forEach((p) => { const w = (p.end - p.start + 1) * s.repeats; tally[p.name] = (tally[p.name] || 0) + w; }));
+  sections.forEach((s) => s.progression_name && s.progressions.forEach((p) => { tally[p.name] = (tally[p.name] || 0) + p.weight * (p.type === 'line' ? 0.6 : 1) * s.repeats; }));
   const pred = Object.entries(tally).sort((a, b) => b[1] - a[1])[0];
   const predSec = pred ? sections.find((s) => s.progressions.some((p) => p.name === pred[0])) : null;
   return {
@@ -750,13 +929,14 @@ function buildNotes(s) {
     s.progressions.forEach((p) => { const k = `${p.name} [${p.segment}]` + (p.variation ? ` — ${p.variation}` : ''); g.set(k, (g.get(k) || 0) + 1); });
     out.push('Progressão: ' + [...g].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(' + '));
   }
-  else out.push('Sem progressão catalogada; esqueleto funcional: ' + s.skeleton);
+  else out.push(s.single_chord ? `Acorde único (${s.skeleton}): não há progressão` : 'Fora do catálogo. ' + (s.cell ? `Ciclo que se repete: ${s.cell}` : `Graus: ${s.skeleton}`));
   if (s.preparations.length) out.push('Preparações: ' + [...new Set(s.preparations.map((p) => p.text))].join(' | '));
   if (s.borrowed.length) out.push('Empréstimos: ' + [...new Set(s.borrowed.map((b) => `${b.chord} (${b.text.replace('empréstimo modal — ', '')})`))].join(', '));
   if (s.lines.length) out.push('Linhas: ' + [...new Set(s.lines.map((l) => l.text))].join(' | '));
   if (s.fifth_chains.length) out.push([...new Set(s.fifth_chains.map((c) => c.text))].join(' | '));
   if (s.cadences.length) out.push('Cadências: ' + s.cadences.map((c) => `${c.type} ${c.text}`).join('; '));
-  if (s.modulated_key) out.push(`Tom local ${s.modulated_key} (${s.modulation_type})`);
+  if (s.regions.length > 1) out.push('Tons na seção: ' + s.regions.map((r) => `${r.key} (${r.from} a ${r.to})`).join(' → '));
+  else if (s.modulated_key) out.push(`Tom local ${s.modulated_key} (${s.modulation_type})`);
   return out.join('\n');
 }
 
@@ -790,32 +970,55 @@ const VOCAB_NAMES = { 'TERRA': ['I', 'V'], 'CHÃO': ['I', 'IV'], 'RAIZ': ['I', '
 const tokNorm = (t) => normDeg(t.replace(/^(b|♭)/, 'b'));
 const isMinorPattern = (toks) => toks[0] && /^i(?!i)/.test(toks[0]) || toks.includes('i');
 
+// Em 06/11/2026 quatro progressões foram fundidas em outras no catálogo, como se fossem
+// rotações. Não são: a ORDEM dos graus é outra. O motor respeita a fusão no nome, mas
+// reconhece cada ordem e diz qual foi. Se a progressão voltar ao catálogo com registro
+// próprio, o registro próprio prevalece automaticamente.
+const FORMAS_FUNDIDAS = {
+  BOMBADONA: [['ordem Anos 60 (I-vi-IV-V)', ['I', 'vi', 'IV', 'V']], ['ordem Pop Expansivo (I-IV-vi-V)', ['I', 'IV', 'vi', 'V']]],
+  'CANÇAO': [['ordem Sinônimos (I-V-ii-IV)', ['I', 'V', 'ii', 'IV']]],
+  'POP MELODICO': [['ordem Harmônica (I-V-iii-IV)', ['I', 'V', 'iii', 'IV']]],
+};
+const GRAU_VALIDO = /^[#b]?(I|II|III|IV|V|VI|VII|i|ii|iii|iv|v|vi|vii)$/;
+
 // Converte registros da entidade Progression em catálogo do motor.
-// Regras: (1) TERRA/CHÃO/RAIZ e versões menores = vocabulário; (2) padrão de 3–4 graus
-// sem repetição = ciclo (rotação = mesma progressão, NÃO precisa cadastrar variações
-// "partindo do X"); (3) demais = sequência linear. Registros 'N/A' (linhas cromáticas)
-// são detectados pelo motor e ignorados aqui.
+// (1) TERRA/CHÃO/RAIZ e versões menores = vocabulário; (2) ciclo = qualquer rotação é a mesma
+// progressão; (3) linear = só na ordem escrita. Variações cadastradas que NÃO são rotação do
+// padrão principal (outra ordem dos graus) também são reconhecidas, com o nome da variação.
 export function catalogoDoApp(registros) {
   const cat = [];
   for (const r of registros || []) {
     const toks = patternTokens(r.pattern).map(tokNorm);
-    if (!toks.length || r.alias_de || r.tipo === 'linha') continue; // alias: a principal já cobre; linhas são automáticas
+    if (!toks.length || !r.name || r.alias_de || r.tipo === 'linha') continue;
     const name = r.name.trim();
     const up = name.toUpperCase();
-    if (r.tipo && r.tipo !== 'vocabulario' && !VOCAB_NAMES[up]) {
-      const mode = r.modo === 'menor' ? 'minor' : r.modo === 'ambos' ? 'any' : 'major';
-      cat.push({ name, id: r.id, mode, type: r.tipo === 'ciclo' ? 'loop' : 'linear', pattern: toks, partial: toks.length >= 5 ? Math.min(5, toks.length - 1) : undefined, priority: 4 + Math.min(toks.length, 4) / 2 });
-      continue;
-    }
     if (VOCAB_NAMES[up]) {
-      const v = VOCAB_NAMES[up];
-      cat.push({ name, mode: /MENOR/.test(up) ? 'minor' : 'major', type: 'vocab', required: v, allowed: v.concat(/MENOR/.test(up) ? ['v'] : []), priority: v.length - 1 });
+      const v = VOCAB_NAMES[up], menor = /MENOR/.test(up);
+      cat.push({ name, id: r.id, mode: menor ? 'minor' : 'major', type: 'vocab', required: v, allowed: menor && v.includes('V') ? v.concat(['v']) : v });
       continue;
     }
     const uniq = new Set(toks).size === toks.length;
-    const type = uniq && toks.length >= 3 && toks.length <= 4 && !/CAD[ÊE]NCIA/.test(up) ? 'loop' : 'linear';
-    cat.push({ name, id: r.id, mode: isMinorPattern(toks) ? 'minor' : 'major', type, pattern: toks, partial: toks.length >= 5 ? toks.length - 1 : undefined, priority: 4 + Math.min(toks.length, 4) / 2 });
+    const type = r.tipo ? (r.tipo === 'ciclo' ? 'loop' : 'linear') : uniq && toks.length >= 3 && toks.length <= 4 && !/CAD[ÊE]NCIA/.test(up) ? 'loop' : 'linear';
+    const mode = r.modo ? (r.modo === 'menor' ? 'minor' : r.modo === 'ambos' ? 'any' : 'major') : isMinorPattern(toks) ? 'minor' : 'major';
+    const formas = [];
+    for (const v of r.variations || []) {
+      if (!v || /7/.test(v.pattern || '')) continue; // com sétima = preparação, já detectada
+      const vt = patternTokens(v.pattern).map(tokNorm);
+      if (vt.length < 3 || !vt.every((t) => GRAU_VALIDO.test(t))) continue;
+      if (mode === 'major' && vt.some((t) => t === 'i' || t === 'iv' || t.startsWith('b'))) continue; // variação de outro modo
+      if (vt.length === toks.length && canonico(vt) === canonico(toks)) continue; // só rotação
+      if (vt.length > toks.length && vt.join('-').includes(toks.join('-'))) continue; // contém o principal
+      formas.push({ pattern: vt, nome: String(v.name || vt.join('-')), type: type === 'loop' && vt.length >= 4 ? 'loop' : 'linear' });
+    }
+    cat.push({ name, id: r.id, mode, type, pattern: toks, formas });
   }
+  const existe = (p) => cat.some((c) => c.pattern && canonico(c.pattern) === canonico(p));
+  for (const c of cat) for (const [nome, p] of FORMAS_FUNDIDAS[c.name.toUpperCase()] || []) if (!existe(p)) c.formas.push({ pattern: p, nome, type: 'loop', fundida: true });
+  // uma ordem que é a progressão principal de outro registro não vale como variação
+  for (const c of cat) if (c.formas) c.formas = c.formas.filter((f) => !cat.some((o) => o !== c && o.mode === c.mode && o.type === 'loop' && canonico(o.pattern) === canonico(f.pattern)));
+  // ii–V–i em tom menor: usa a Cadência Preparatória se não houver registro próprio
+  const cp = cat.find((c) => c.mode === 'major' && c.pattern?.join('-') === 'ii-V-I');
+  if (cp && !cat.some((c) => c.mode === 'minor' && c.pattern?.join('-') === 'ii-V-i')) cp.mode = 'any';
   return cat;
 }
 
