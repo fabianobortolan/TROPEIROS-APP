@@ -11,11 +11,11 @@ def tpl(r,q,sev):
     v=np.zeros(12); v[r]=1; v[(r+{'M':4,'m':3,'d':3}[q])%12]=.9; v[(r+(6 if q=='d' else 7))%12]=.8
     if sev: v[(r+10)%12]=.35
     v-=v.mean(); return v/np.linalg.norm(v)
-def feats(u,id):
+def feats(u,id,tun=None):
     p=f'a/{id}'; 
     if not os.path.exists(p): subprocess.run(['curl','-sS','-m','120','-f','-o',p,u],check=True)
     y=np.frombuffer(subprocess.run(['ffmpeg','-v','error','-i',p,'-ac','1','-ar','22050','-f','f32le','-'],capture_output=True,check=True).stdout,np.float32)
-    H=1024; tun=librosa.estimate_tuning(y=y,sr=22050)
+    H=1024; tun=librosa.estimate_tuning(y=y,sr=22050) if tun is None else tun
     C=np.abs(librosa.cqt(y,sr=22050,hop_length=H,fmin=librosa.note_to_hz('C2'),n_bins=60,tuning=tun))
     L=np.log1p(20*C/np.percentile(C,99)); ch=np.zeros((12,L.shape[1])); ba=np.zeros_like(ch)
     for b in range(60):
@@ -53,8 +53,8 @@ def janelas(segs,cif):
         r=set(range(w['i'],w['j']))
         if not r&us: R.append(w); us|=r
     return R
-def run(s):
-    y,H,ch,ba,oe=feats(s['u'],s['id']); T=ch.shape[1]
+def run(s,forca=None,tun=None):
+    y,H,ch,ba,oe=feats(s['u'],s['id'],tun); T=ch.shape[1]
     bpm=float(s['bpm'] or 100)
     tempo,beats=librosa.beat.beat_track(onset_envelope=oe,sr=22050,hop_length=H,start_bpm=bpm,tightness=100)
     beats=np.unique(np.r_[0,beats,T-1]); B=len(beats)-1
@@ -98,7 +98,8 @@ def run(s):
         return out
     cif=grausCifra(s); cand=[]
     for off in range(12):
-        if off and sc[off]<max(sc)-.12: continue
+        if forca is not None and off!=forca: continue
+        if forca is None and off and sc[off]<max(sc)-.12: continue
         out=decod(off); js=janelas(out,cif); cand.append((sum(j['d'] for j in js)+(8 if off==0 else 0),sc[off],off,out,js))
     _,_,off,out,js=max(cand,key=lambda x:(x[0],x[1]))
     return dict(id=s['id'],t=s['t'],off=off,sc=[round(x,3) for x in sc],tempo=round(float(np.atleast_1d(tempo)[0]),1),dur=round(T*H/22050,1),segs=out,jan=js)

@@ -21,7 +21,7 @@ const mod12 = (n) => ((n % 12) + 12) % 12;
 
 // Trechos reais dos playbacks: src/data/ouvidoTrechos.json, gerado por scripts/ouvido.
 // O áudio foi analisado e só ficou o trecho cuja sequência de graus é igual à da cifra.
-//   u arquivo do playback · e etapa · t tônica (0–11) · g graus · c início de cada acorde (s) · f fim
+//   u arquivo do playback · e etapa · t tônica (0–11) · g graus · c início de cada acorde (s) · f fim · d desvio da afinação (semitons)
 export function musicasDaEtapa(songs, etapa, trechos) {
   const por = new Map((songs || []).map((s) => [s.id, s]));
   return trechos

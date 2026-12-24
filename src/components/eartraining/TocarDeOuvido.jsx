@@ -75,6 +75,9 @@ export default function TocarDeOuvido({ songs, onBack }) {
     const a = audio.current;
     setGravacao('carregando');
     const comeca = () => {
+      // gravação fora do padrão (d = desvio em semitons): corrige a afinação para casar com a viola do app
+      a.preservesPitch = false; a.webkitPreservesPitch = false;
+      a.playbackRate = 2 ** (-(t.trecho.d || 0) / 12);
       a.currentTime = de;
       a.play().then(() => {
         setGravacao('tocando');
@@ -375,7 +378,7 @@ export default function TocarDeOuvido({ songs, onBack }) {
         <button onClick={() => { const k = lista.findIndex((x) => x.song.id === song.id); abrir(lista[(k + 1) % lista.length]); }} className="flex items-center justify-center gap-1 py-3 rounded-xl bg-[#D4AF37] text-[#1A0E05] font-bold"><Ear className="w-4 h-4" /> Próxima</button>
       </div>
       {erroAudio}
-      <p className="text-xs text-stone-400">Tom da gravação: {nomeDoTom(tonica, false)}. Pode ser diferente do tom da cifra.</p>
+      <p className="text-xs text-stone-400">Tom da gravação: {nomeDoTom(tonica, false)}. A afinação de gravações antigas é ajustada para casar com o seu instrumento.</p>
     </div>
   );
 }
