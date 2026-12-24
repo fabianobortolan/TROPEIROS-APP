@@ -135,6 +135,15 @@ export default function LearningModeSelector({ onSelect }) {
         <p className="text-stone-400 text-sm">Se liberte da cifra — treine seu ouvido harmônico</p>
       </div>
 
+      <button onClick={() => onSelect('ouvido')} className="w-full flex items-center gap-4 text-left rounded-2xl p-4 bg-[#D4AF37] text-[#1A0E05] active:scale-[0.99] transition-transform">
+        <span className="bg-[#1A0E05]/10 rounded-xl p-3"><Ear className="w-6 h-6" /></span>
+        <span className="flex-1">
+          <span className="block font-extrabold text-lg leading-tight">Tocar de ouvido</span>
+          <span className="block text-sm">Com as músicas da biblioteca: ache o tom, perceba as trocas e toque em outro tom. Comece por aqui.</span>
+        </span>
+        <ChevronRight className="w-5 h-5 shrink-0" />
+      </button>
+
       <div className="grid grid-cols-2 gap-3">
         {modes.map((mode) => {
           const Icon = mode.icon;

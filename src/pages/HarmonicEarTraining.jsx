@@ -12,6 +12,7 @@ import KeyIdentifier from '../components/eartraining/KeyIdentifier';
 import ImprovisationTrainer from '../components/eartraining/ImprovisationTrainer';
 import MontadorProgressoes from '../components/eartraining/MontadorProgressoes';
 import QualGrau from '../components/eartraining/QualGrau';
+import TocarDeOuvido from '../components/eartraining/TocarDeOuvido';
 
 export default function HarmonicEarTraining() {
   const [songs, setSongs] = useState([]);
@@ -90,6 +91,9 @@ export default function HarmonicEarTraining() {
         )}
         {mode === 'grau' && (
           <QualGrau onBack={() => setMode(null)} />
+        )}
+        {mode === 'ouvido' && (
+          <TocarDeOuvido songs={songs} onBack={() => setMode(null)} />
         )}
         {mode === 'montar' && (
           <MontadorProgressoes onBack={() => setMode(null)} />
