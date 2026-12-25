@@ -148,13 +148,19 @@ export function parseCifra(text) {
     const toks = tokenizeChordLine(line);
     if (!toks) {
       // letra dentro de uma INTRO = a intro acabou; o que vem depois é outra parte
-      if (cur && /intro/i.test(cur.name) && cur.events.length) { open(`Parte ${++auto}`, true); }
+      if (cur && /intro/i.test(cur.name) && cur.events.length) {
+        // a linha de acordes logo acima da letra já é da parte nova, não da intro
+        const daLetra = cur.ultimaLinha > 0 ? cur.events.splice(cur.ultimaLinha) : [];
+        open(`Parte ${++auto}`, true);
+        cur.events.push(...daLetra);
+      }
       continue;
     }
     if (!cur) open(`Parte ${++auto}`, true);
     // linha em branco só separa partes automáticas que já têm conteúdo (≥ 3 acordes)
     else if (pendingSplit && cur.events.length >= 3) { open(`Parte ${++auto}`, true); }
     pendingSplit = false;
+    cur.ultimaLinha = cur.events.length;
     for (const t of toks) {
       if (t === '%') { const last = cur.events[cur.events.length - 1]; if (last) cur.events.push(last); }
       else cur.events.push(t);

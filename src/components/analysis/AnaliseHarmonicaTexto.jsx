@@ -1,4 +1,5 @@
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { BookOpen } from "lucide-react";
 import { sincronizarAnalise } from "@/lib/sincronizarAnalise";
 
@@ -34,7 +35,7 @@ export default function AnaliseHarmonicaTexto({ texto, song, compacto = false })
           <BookOpen className="w-4 h-4" /> Análise harmônica
         </p>
       )}
-      <ReactMarkdown components={comps}>{sincronizarAnalise(texto, song)}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={comps}>{sincronizarAnalise(texto, song)}</ReactMarkdown>
     </section>
   );
 }
