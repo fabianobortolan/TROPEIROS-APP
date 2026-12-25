@@ -1,8 +1,8 @@
 // =====================================================================
 // motorHarmonico.js — Motor de análise de progressões harmônicas
-// App Tropeiros do Bebedouro  ·  versão 2.3.2 (dez/2026)
+// App Tropeiros do Bebedouro  ·  versão 2.3.3 (dez/2026)
 //
-// 2.3: ANOS 60, POP EXPANSIVO, SINONIMOS e HARMÔNICA voltam a ser progressões próprias (outra ordem = outra progressão).
+// 2.3: ANOS 60, POP EXPANSIVO, SINÔNIMOS e HARMÔNICA voltam a ser progressões próprias (outra ordem = outra progressão).
 //
 // 2.2: ii–V–I (CADÊNCIA PREPARATÓRIA) nunca é central; é variação da RAIZ.
 //
@@ -594,13 +594,13 @@ export const CATALOGO_PADRAO = [
   { name: 'TRISTEZA', mode: 'major', type: 'loop', pattern: ['ii', 'vi', 'IV', 'V'], priority: 5 },
   { name: 'EMOCIONAL', mode: 'major', type: 'loop', pattern: ['I', 'vi', 'iii', 'IV'], priority: 5 },
   { name: 'HARMÔNICA', mode: 'major', type: 'loop', pattern: ['I', 'V', 'iii', 'IV'], priority: 5 },
-  { name: 'SINONIMOS', mode: 'major', type: 'loop', pattern: ['I', 'V', 'ii', 'IV'], priority: 5 },
+  { name: 'SINÔNIMOS', mode: 'major', type: 'loop', pattern: ['I', 'V', 'ii', 'IV'], priority: 5 },
   { name: 'POP EXPANSIVO', mode: 'major', type: 'loop', pattern: ['I', 'IV', 'vi', 'V'], priority: 5 },
-  { name: 'POP MELODICO', mode: 'major', type: 'loop', pattern: ['I', 'iii', 'IV', 'V'], priority: 5 },
-  { name: 'CANÇAO', mode: 'major', type: 'loop', pattern: ['I', 'ii', 'IV', 'V'], priority: 5 },
+  { name: 'POP MELÓDICO', mode: 'major', type: 'loop', pattern: ['I', 'iii', 'IV', 'V'], priority: 5 },
+  { name: 'CANÇÃO', mode: 'major', type: 'loop', pattern: ['I', 'ii', 'IV', 'V'], priority: 5 },
   { name: 'ROCK FOLK', mode: 'major', type: 'loop', pattern: ['I', 'V', 'IV', 'V'], priority: 4 },
   { name: 'POP ALTERNATIVO', mode: 'major', type: 'loop', pattern: ['I', 'III', 'vi', 'IV'], priority: 6 },
-  { name: 'POP DRAMATICO', mode: 'major', type: 'linear', pattern: ['I', 'III', 'IV', 'iv'], priority: 6 },
+  { name: 'POP DRAMÁTICO', mode: 'major', type: 'linear', pattern: ['I', 'III', 'IV', 'iv'], priority: 6 },
   { name: 'Pachelbel', mode: 'major', type: 'linear', pattern: ['I', 'V', 'vi', 'iii', 'IV', 'I', 'IV', 'V'], partial: 5, priority: 7 },
   { name: 'FLAMENCO', mode: 'major', type: 'linear', pattern: ['vi', 'V', 'IV', 'iii'], priority: 6 },
   { name: 'CICLO DAS QUINTAS', mode: 'major', type: 'linear', pattern: ['iii', 'vi', 'ii', 'V', 'I'], partial: 4, priority: 6 },
@@ -984,7 +984,7 @@ function relacionar(s, central) {
   const base = formas.sort((a, b) => b.filter((d) => graus.includes(d)).length - a.filter((d) => graus.includes(d)).length)[0];
   const extras = graus.filter((d) => !base.includes(d));
   // VI7 no lugar do vi, II7 no lugar do ii, III7 no lugar do iii: o grau está lá, como preparação
-  const PREP = { vi: 'ii', ii: 'V', iii: 'vi' };
+  const PREP = { vi: 'ii', ii: 'V', iii: 'vi', VI: 'ii', II: 'V', III: 'vi' };
   const faltam = base.filter((d) => !graus.includes(d) && !(PREP[d] && s.degrees.some((g) => g === `V/${PREP[d]}` || g === `V7/${PREP[d]}`)));
   const tem = (re) => s.progressions.some((p) => re.test(p.name));
   const v = [];

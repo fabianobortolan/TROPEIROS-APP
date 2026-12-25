@@ -2,7 +2,7 @@
 // Determinístico, roda no navegador, não usa IA nem créditos.
 import { analisarMusica, catalogoDoApp, ehEscalaDuetada } from "@/lib/motorHarmonico";
 
-export const MOTOR_VERSION = "motorHarmonico 2.3.2";
+export const MOTOR_VERSION = "motorHarmonico 2.3.3";
 
 export const isSertaneja = (song) => String(song?.genre_style || "").startsWith("sertanejo_");
 

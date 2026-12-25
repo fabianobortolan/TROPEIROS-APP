@@ -9,20 +9,23 @@ const GRAUS = {
   TERRA: ['alternância I–V', 'f', 'f'], 'CHÃO': ['alternância I–IV', 'f', 'm'], RAIZ: ['sequência I–IV–V', 'f', 'f'],
   'ANOS 60': ['ciclo I–vi–IV–V', 'm', 'm'], BOMBADONA: ['ciclo I–V–vi–IV', 'm', 'f'], QUADRADINHO: ['ciclo I–vi–ii–V', 'm', 'm'],
   'POP EXPANSIVO': ['ciclo I–IV–vi–V', 'm', 'm'], 'POP EMOTIVO': ['ciclo vi–IV–I–V', 'm', 'm'], 'POP ALTERNATIVO': ['ciclo I–III–vi–IV', 'm', 'm'],
-  'POP MELODICO': ['ciclo I–iii–IV–V', 'm', 'm'], 'POP DRAMATICO': ['sequência I–III–IV–iv', 'f', 'm'], 'JAZZ POP': ['ciclo ii–V–I–vi', 'm', 'm'],
-  SINONIMOS: ['ciclo I–V–ii–IV', 'm', 'm'], 'HARMÔNICA': ['ciclo I–V–iii–IV', 'm', 'f'], 'CANÇAO': ['ciclo I–ii–IV–V', 'm', 'f'],
-  TRISTEZA: ['ciclo ii–vi–IV–V', 'm', 'f'], EMOCIONAL: ['ciclo I–vi–iii–IV', 'm', 'f'], PACHELBEL: ['sequência de Pachelbel', 'f', 'f'],
+  'POP MELÓDICO': ['ciclo I–iii–IV–V', 'm', 'm'], 'POP DRAMÁTICO': ['sequência I–III–IV–iv', 'f', 'm'], 'JAZZ POP': ['ciclo ii–V–I–vi', 'm', 'm'],
+  'SINÔNIMOS': ['ciclo I–V–ii–IV', 'm', 'm'], 'HARMÔNICA': ['ciclo I–V–iii–IV', 'm', 'f'], 'CANÇÃO': ['ciclo I–ii–IV–V', 'm', 'f'],
+  TRISTEZA: ['ciclo ii–vi–IV–V', 'm', 'f'], 'NOSTÁLGICA': ['ciclo I–iii–vi–IV', 'm', 'f'], EMOCIONAL: ['ciclo I–vi–iii–IV', 'm', 'f'], PACHELBEL: ['sequência de Pachelbel', 'f', 'f'],
   FLAMENCO: ['descida vi–V–IV–iii', 'f', 'm'], 'ROCK FOLK': ['alternância I–V–IV–V', 'f', 'm'], 'CADÊNCIA PREPARATÓRIA': ['cadência ii–V–I', 'f', 'f'],
 };
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
 const POR_CHAVE = new Map(Object.keys(GRAUS).map((n) => [semAcento(n), n]));
 
 const SUFIXO = '(?: (?:SIMPLES|COMPLETA|INVERTIDA|REPETIDA|ALTERNADA|ABERTA|PADRÃO|COM (?:DOMINANTE )?7|COM IV NO MEIO|COM PREPARAÇÃO DO (?:IV|iv)|COM DOMINANTE DA DOMINANTE|COM SUBDOMINANTE|PARTINDO DO (?:iii|ii|iv|IV|vi|VI|V|I)))*';
-const NOMES = [...Object.keys(GRAUS), 'SINÔNIMOS', 'POP MELÓDICO', 'POP DRAMÁTICO', 'CANÇÃO', 'CHAO', 'HARMONICA', 'CADENCIA PREPARATORIA']
+const NOMES = [...Object.keys(GRAUS), 'SINONIMOS', 'POP MELODICO', 'POP DRAMATICO', 'CANÇAO', 'NOSTALGICA', 'CHAO', 'HARMONICA', 'CADENCIA PREPARATORIA']
   .sort((a, b) => b.length - a.length).join('|');
 const NOME_RE = `(?:RESOLUÇÃO )?(?:${NOMES})(?![A-Za-zÀ-ÿ])${SUFIXO}`;
 // "a TERRA", "do CHÃO", "TERRA › TERRA REPETIDA COM 7": artigo opcional + nome + variação
 const MENCAO = new RegExp(`(?:(?<![A-Za-zÀ-ÿ])(a|o|A|O|da|do|na|no|à|ao|pela|pelo|uma|um|numa|num|Na|No|Da|Do|À|Ao) )?(?<![A-Za-zÀ-ÿ])(${NOME_RE})(?:\\s*›\\s*(?:${NOME_RE}|RESOLUÇÃO COM 7))?`, 'g');
+// textos antigos trazem os nomes sem acento
+const SEM_ACENTO = { SINONIMOS: 'SINÔNIMOS', 'CANÇAO': 'CANÇÃO', 'POP MELODICO': 'POP MELÓDICO', 'POP DRAMATICO': 'POP DRAMÁTICO' };
+const grafia = (l) => (/^\s*#\s/.test(l) ? l : l.replace(/SINONIMOS|CANÇAO|POP MELODICO|POP DRAMATICO/g, (n) => SEM_ACENTO[n]));
 const FEM = { a: 'o', da: 'do', na: 'no', 'à': 'ao', pela: 'pelo', uma: 'um', numa: 'num', A: 'O', Na: 'No', Da: 'Do', 'À': 'Ao' };
 const MASC = Object.fromEntries(Object.entries(FEM).map(([f, m]) => [m, f]));
 
@@ -83,7 +86,7 @@ export function sincronizarAnalise(texto, song) {
   const aceitos = new Set([central, ...segundas].map((n) => chaveDo(n) || semAcento(n)));
   const padrao = song.predominant_progression_pattern ? ` (${song.predominant_progression_pattern})` : '';
 
-  const trocarNomes = (linha) => linha.replace(MENCAO, (tudo, art, nome) => {
+  const trocarNomes = (linha) => grafia(linha).replace(MENCAO, (tudo, art, nome) => {
     const k = chaveDo(nome);
     if (!k || aceitos.has(k)) return tudo;
     const [desc, gd, gn] = GRAUS[POR_CHAVE.get(k)];
@@ -99,7 +102,7 @@ export function sincronizarAnalise(texto, song) {
   return t.split('\n').map((linha) => {
     const ficha = /^(\s*(?:[-*]\s*)?\*{0,2})Progress[ãa]o (?:predominante|central):?(\*{0,2}):?\s*(.*)$/i.exec(linha);
     if (ficha) {
-      const resto = ficha[3];
+      const resto = grafia(ficha[3]);
       const outros = (resto.match(new RegExp(NOME_RE, 'g')) || []).map(chaveDo);
       const combina = outros.length > 0 && outros.every((k) => aceitos.has(k)) && outros[0] === (chaveDo(central) || semAcento(central));
       const dois = segundas.map((n) => `${n} em ${[...new Set(progs.filter((p) => p.role === 'segunda' && p.progression_name === n).map((p) => p.section))].join(', ')}`);

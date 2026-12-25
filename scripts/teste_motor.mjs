@@ -25,17 +25,17 @@ const CASOS = [
   ["Anos 60", "D", "D Bm G A D Bm G A D", "ANOS 60"],
   ["Anos 60 com V7/vi", "G", "G B7 Em B7 C D7 G", "ANOS 60"],
   ["Pop Expansivo", "G", "G C Em D G C Em D", "POP EXPANSIVO"],
-  ["Sinônimos", "G", "G D Am C G D Am C G D Am C", "SINONIMOS"],
+  ["Sinônimos", "G", "G D Am C G D Am C G D Am C", "SINÔNIMOS"],
   ["Harmônica", "C", "C G Em F C G Em F", "HARMÔNICA"],
-  ["Canção", "G", "G Am C D G Am C D", "CANÇAO"],
-  ["Pop Melódico", "E", "E G#m A B7 E G#m A B7", "POP MELODICO"],
+  ["Canção", "G", "G Am C D G Am C D", "CANÇÃO"],
+  ["Pop Melódico", "E", "E G#m A B7 E G#m A B7", "POP MELÓDICO"],
   ["Quadradinho", "A", "A F#m Bm E7 A F#m Bm E7", "QUADRADINHO"],
   ["Quadradinho com VI7", "A", "A F#7 Bm E7 A F#7 Bm E7 A", "QUADRADINHO"],
   ["Quadradinho a partir do ii", "C", "Dm G7 C Am Dm G7 C", "QUADRADINHO"],
   ["Tristeza", "C", "Dm Am F G Dm Am F G", "TRISTEZA"],
   ["Emocional", "D", "D Bm F#m G D Bm F#m G", "EMOCIONAL"],
   ["Pop Alternativo", "C", "C E Am F C E Am F", "POP ALTERNATIVO"],
-  ["Pop Dramático", "C", "C E F Fm", "POP DRAMATICO"],
+  ["Pop Dramático", "C", "C E F Fm", "POP DRAMÁTICO"],
   // lineares
   ["Pachelbel", "D", "D A Bm F#m G D G A", "PACHELBEL"],
   ["ii–V–I", "G", "G Am D7 G", "RAIZ"],
@@ -97,8 +97,14 @@ for (const [l, e] of [["Em-2X   Bm-2X   Am   B7", "Em Bm Am B7"], ["A---C(2X)", 
   const v = (M.tokenizeChordLine(l) || []).map((c) => c.raw ?? c).join(" "); v === e ? ok++ : falhas.push(`✗ repetição "${l}": ${v}`);
 }
 // moda em escala duetada: só tablatura; cifra com solo em tablatura não é
-const TAB = "[MODA]\n1|--5-5-7--\n2|--4-4-5--\n3|---------\n4|--2-2-0--\n5|--1-3-0--\nLETRA DA MODA";
+const TAB = "[MODA]\n1|---5-5-7---\n2|---4-4-5---\n3|---------\n4|---2-2-0---\n5|---1-3-0---\nLETRA DA MODA";
 M.ehEscalaDuetada(TAB) && !M.ehEscalaDuetada(TAB + "\nG      D7      G\nletra") ? ok++ : falhas.push("✗ escala duetada");
+// o III maior (V/vi) está presente: não pode dizer "sem III"
+for (const l of ["C E Am F C E Am F", "C E F Fm C E F Fm"]) {
+  const v = M.analisarMusica("[VERSO]\n" + l, "C", cat).sections[0].variation_name; /sem/.test(v || "") ? falhas.push(`✗ "${l}": ${v}`) : ok++;
+}
+// I-iii-vi-IV não é EMOCIONAL (I-vi-iii-IV): outra ordem = outra progressão
+{ const n = M.analisarMusica("[VERSO]\nC Em Am F C Em Am F", "C", cat).sections[0].progression_name; n === "NOSTÁLGICA" ? ok++ : falhas.push(`✗ nostálgica: ${n}`); }
 // parseChord: qualidade
 for (const [c, q, s] of [["C", "M", null], ["Am7", "m", "b7"], ["C7M", "M", "maj7"], ["AM", "m", null], ["Bm7b5", "hdim", "b7"], ["Bm7(b5)", "hdim", "b7"], ["C°", "dim", null], ["Cº", "dim", null], ["A#o", "dim", null], ["E4", "sus", null], ["D/F#", "M", null], ["G7/B", "M", "b7"], ["D9", "M", "b7"], ["C6", "M", "6"], ["A7(9)", "M", "b7"], ["E7/9", "M", "b7"], ["Dsus4", "sus", null], ["C5+", "aug", null], ["Am6", "m", "6"], ["Cmaj7", "M", "maj7"], ["Dadd9", "M", null], ["E7(b9)", "M", "b7"], ["A7sus4", "sus", "b7"]]) {
   const r = M.parseChord(c); r && r.quality === q && r.seventh === s ? ok++ : falhas.push(`✗ parseChord ${c}: ${r && r.quality}/${r && r.seventh}, esperado ${q}/${s}`);
