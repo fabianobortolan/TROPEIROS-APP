@@ -1,6 +1,6 @@
 // =====================================================================
 // motorHarmonico.js — Motor de análise de progressões harmônicas
-// App Tropeiros do Bebedouro  ·  versão 2.3 (dez/2026)
+// App Tropeiros do Bebedouro  ·  versão 2.3.2 (dez/2026)
 //
 // 2.3: ANOS 60, POP EXPANSIVO, SINONIMOS e HARMÔNICA voltam a ser progressões próprias (outra ordem = outra progressão).
 //
@@ -82,7 +82,7 @@ const isDim = (c) => c.quality === 'dim';
 
 // ------------------------------------------------------------- parse da cifra
 // sinais que podem aparecer entre os acordes sem mudar a harmonia
-const NEUTRO = /^([-–—.:,;/\\|*!↓↑~_"']+|\(?\d+\s*[xX]\)?|[xX]\d+|\d+)$/;
+const NEUTRO = /^([-–—.:,;/\\|*!↓↑~_"']+|\(?\d+\s*[xX]\)?|[xX]\d+|[#b]?\d+(?:[\/,][#b]?\d+)*[+-]?)$/;
 // palavras de roteiro que o acervo escreve na linha dos acordes
 const ANOTACAO = /^(BIS|REMATES?|ARRANJO|SOLO|PONTEADO|RECORTADO|INTROD?U?[CÇ]?[AÃ]?O?|FINAL|FIM|PARTE|[UÚ]LTIMA|PRIMEIRA|SEGUNDA|FRASE|REPETE|REPETIR|IGUAL|EM|BRANCO|ARPEJO|DO|DA|VEZ(ES)?|VOLTA|PAUSA|PARADA?|RITMO|DEDILHADO)$/i;
 const FORTE = /^[A-G]([#b]|m|7|9|°|º|dim|sus|\/)/; // acorde que não se confunde com letra ("A", "E", "EM")
@@ -102,9 +102,16 @@ function lerToken(t) {
   return null;
 }
 
+// Moda de viola escrita só em tablatura (escala duetada): tem frases melódicas e nenhum acorde
+export function ehEscalaDuetada(text) {
+  const linhas = String(text || '').split(/\r?\n/);
+  return linhas.filter((l) => /-{3,}/.test(l) && /\d/.test(l)).length >= 4 && !parseCifra(text).length;
+}
+
 export function tokenizeChordLine(line) {
   if (/-{4,}/.test(line)) return null; // linha de tablatura
-  const limpa = line.replace(/\[[^\]]*\]/g, ' ').replace(/\([^)]*PREPARA[^)]*\)/gi, ' ').replace(/[|()]/g, ' ');
+  // "Am-2X", "D - 4x", "C(2X)": repetição do acorde, não muda a harmonia
+  const limpa = line.replace(/([^\s(])\s*[-–—]?\s*\(?\b\d+\s*[xX]\)?(?=[\s|,.\-–—)]|$)/g, '$1 ').replace(/\[[^\]]*\]/g, ' ').replace(/\([^)]*PREPARA[^)]*\)/gi, ' ').replace(/[|()]/g, ' ');
   const toks = limpa.split(/\s+/).filter(Boolean);
   const out = []; let palavras = 0, notas = 0, fortes = 0, estranhas = 0;
   for (const t of toks) {

@@ -73,6 +73,9 @@ function rotuloDoTrecho(graus, p, central, original) {
 
 export function sincronizarAnalise(texto, song) {
   const t = String(texto || '');
+  if (song?.escala_duetada) {
+    return t.replace(/Sem cifra cadastrada\s*[—–-]\s*an[áa]lise pendente\.?/i, 'Moda de viola tocada em **escala duetada**: a melodia é feita em duas vozes nas cordas, sem acordes. Por isso não há progressão harmônica a analisar.');
+  }
   const central = song?.predominant_progression;
   const progs = Array.isArray(song?.progressions) ? song.progressions : [];
   if (!central || !progs.length || !/an[áa]lise harm[ôo]nica/i.test(t)) return t;

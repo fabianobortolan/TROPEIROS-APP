@@ -1,8 +1,8 @@
 // Reanálise de progressões com o Motor Harmônico (src/lib/motorHarmonico.js).
 // Determinístico, roda no navegador, não usa IA nem créditos.
-import { analisarMusica, catalogoDoApp } from "@/lib/motorHarmonico";
+import { analisarMusica, catalogoDoApp, ehEscalaDuetada } from "@/lib/motorHarmonico";
 
-export const MOTOR_VERSION = "motorHarmonico 2.3.1";
+export const MOTOR_VERSION = "motorHarmonico 2.3.2";
 
 export const isSertaneja = (song) => String(song?.genre_style || "").startsWith("sertanejo_");
 
@@ -16,6 +16,15 @@ const slim = (arr, keys) => (arr || []).map((o) => {
 // registros = lista da entidade Progression (catálogo do app).
 export function analisarComMotor(song, registros, opts = {}) {
   if (!song?.cifra_text || !song.cifra_text.trim()) return { skipped: true, reason: "Sem cifra" };
+  if (ehEscalaDuetada(song.cifra_text)) {
+    // moda de viola em escala duetada: não tem acordes, logo não tem progressão (e isso não é pendência)
+    const updates = {
+      progressions: [], predominant_progression: null, predominant_progression_pattern: null, analysis_warnings: [],
+      analysis_date: new Date().toISOString(), analysis_engine: MOTOR_VERSION, analise_manual: false, escala_duetada: true,
+    };
+    if (!song.analysis_engine && song.progressions?.length && !song.progressions_backup?.length) updates.progressions_backup = song.progressions;
+    return { updates, warnings: [] };
+  }
   const res = analisarMusica(song.cifra_text, song.main_key, registros?.length ? catalogoDoApp(registros) : undefined, opts);
   if (!res.ok) return { skipped: true, reason: res.warnings?.[0] || "Cifra sem acordes reconhecíveis" };
 
@@ -50,6 +59,7 @@ export function analisarComMotor(song, registros, opts = {}) {
     analysis_warnings: res.warnings || [],
     analysis_date: new Date().toISOString(),
     analysis_engine: MOTOR_VERSION,
+    escala_duetada: false,
     analise_manual: false, // vira true quando alguém corrige a progressão à mão
   };
   // Backup da análise ANTERIOR AO MOTOR (só se a música nunca passou pelo motor e ainda não tem backup)
@@ -68,7 +78,7 @@ export function analisarSecao(prog, chords, registros, central) {
 }
 
 // A análise gravada está atrás do motor atual? (correção feita à mão nunca é refeita sozinha)
-export const analiseDesatualizada = (song) => !!song?.analysis_engine && song.analysis_engine !== MOTOR_VERSION
+export const analiseDesatualizada = (song) => !!song && song.analysis_engine !== MOTOR_VERSION
   && !song.analise_manual && !!String(song.cifra_text || "").trim();
 
 // Ao SALVAR a cifra ou o tom, as progressões são refeitas na mesma gravação: nunca ficam as da cifra antiga.
@@ -91,12 +101,16 @@ export async function atualizarAnalisesAntigas(base44) {
   const [songs, registros] = await Promise.all([base44.fetchAllSongs(), base44.entities.Progression.list()]);
   if (!registros?.length) return 0;
   let feitas = 0;
-  for (const song of songs.filter(analiseDesatualizada)) {
-    const r = analisarComMotor(song, registros);
-    if (r.skipped) continue;
-    await salvarComRetry(() => base44.entities.Song.update(song.id, r.updates));
-    feitas++;
-    await pausa(30);
+  const fila = songs.filter(analiseDesatualizada);
+  // de 6 em 6: gravação em paralelo termina bem antes de o celular apagar a tela
+  for (let i = 0; i < fila.length; i += 6) {
+    await Promise.all(fila.slice(i, i + 6).map(async (song) => {
+      const r = analisarComMotor(song, registros);
+      if (r.skipped) return;
+      await salvarComRetry(() => base44.entities.Song.update(song.id, r.updates));
+      feitas++;
+    }));
+    await pausa(20);
   }
   try { localStorage.setItem(CHAVE, MOTOR_VERSION); } catch { /* sem armazenamento */ }
   return feitas;

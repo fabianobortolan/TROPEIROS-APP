@@ -92,6 +92,13 @@ for (const [desc, tom, txt, esp, mods] of CASOS) {
 for (const l of ["E A DAMA DA NOITE QUE ESTAVA COMIGO", "DE MIM", "BEM VIVO", "EM MIM", "A FELICIDADE", "DE DA", "E DE REPENTE VI,", "E|--0--2--0--2-----|"]) {
   M.parseCifra("[X]\n" + l).length ? falhas.push(`✗ letra lida como acorde: "${l}"`) : ok++;
 }
+// repetições coladas no acorde e extensões entre parênteses
+for (const [l, e] of [["Em-2X   Bm-2X   Am   B7", "Em Bm Am B7"], ["A---C(2X)", "A C"], ["C - 4x", "C"], ["(2x) G D", "G D"], ["D/F#-2X G", "D/F# G"], ["F7M(9/11) (2x) C", "F7M C"]]) {
+  const v = (M.tokenizeChordLine(l) || []).map((c) => c.raw ?? c).join(" "); v === e ? ok++ : falhas.push(`✗ repetição "${l}": ${v}`);
+}
+// moda em escala duetada: só tablatura; cifra com solo em tablatura não é
+const TAB = "[MODA]\n1|--5-5-7--\n2|--4-4-5--\n3|---------\n4|--2-2-0--\n5|--1-3-0--\nLETRA DA MODA";
+M.ehEscalaDuetada(TAB) && !M.ehEscalaDuetada(TAB + "\nG      D7      G\nletra") ? ok++ : falhas.push("✗ escala duetada");
 // parseChord: qualidade
 for (const [c, q, s] of [["C", "M", null], ["Am7", "m", "b7"], ["C7M", "M", "maj7"], ["AM", "m", null], ["Bm7b5", "hdim", "b7"], ["Bm7(b5)", "hdim", "b7"], ["C°", "dim", null], ["Cº", "dim", null], ["A#o", "dim", null], ["E4", "sus", null], ["D/F#", "M", null], ["G7/B", "M", "b7"], ["D9", "M", "b7"], ["C6", "M", "6"], ["A7(9)", "M", "b7"], ["E7/9", "M", "b7"], ["Dsus4", "sus", null], ["C5+", "aug", null], ["Am6", "m", "6"], ["Cmaj7", "M", "maj7"], ["Dadd9", "M", null], ["E7(b9)", "M", "b7"], ["A7sus4", "sus", "b7"]]) {
   const r = M.parseChord(c); r && r.quality === q && r.seventh === s ? ok++ : falhas.push(`✗ parseChord ${c}: ${r && r.quality}/${r && r.seventh}, esperado ${q}/${s}`);

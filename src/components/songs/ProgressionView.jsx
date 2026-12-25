@@ -230,7 +230,9 @@ export default function ProgressionView({ progressions, onEditProgression, song 
     return (
       <div className="text-center py-8 text-[#A68A64]">
         {song && <MotorSongHeader song={song} />}
-        Nenhuma progressão harmônica identificada
+        {song?.escala_duetada
+          ? 'Moda de viola tocada em escala duetada: não tem acordes, por isso não tem progressão harmônica.'
+          : 'Nenhuma progressão harmônica identificada'}
       </div>
     );
   }
