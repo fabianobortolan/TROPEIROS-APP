@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import useOnline from "@/hooks/useOnline";
+import { queryClientInstance } from "@/lib/query-client";
 import { atualizarSeNecessario } from "@/lib/semInternet";
 
 // ---------------------------------------------------------------------------
@@ -114,6 +115,21 @@ export default function Layout({ children }) {
     const t = setTimeout(() => atualizarSeNecessario(), 8000);
     return () => clearTimeout(t);
   }, [online]);
+
+  // Motor harmônico melhorado: refaz as análises antigas em segundo plano (só o administrador grava)
+  React.useEffect(() => {
+    if (!isAdmin || !online) return undefined;
+    const t = setTimeout(async () => {
+      try {
+        const { atualizarAnalisesAntigas } = await import("@/utils/motorReanalysis");
+        const n = await atualizarAnalisesAntigas(base44);
+        if (n > 0) queryClientInstance.invalidateQueries({ queryKey: ["songs"] });
+      } catch (e) {
+        console.warn("Análises não atualizadas agora:", e);
+      }
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [isAdmin, online]);
 
   React.useEffect(() => {
     setOpen(false);

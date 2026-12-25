@@ -12,7 +12,7 @@ import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import ProgressionView from "./ProgressionView";
 import { mergeIdenticalSections } from "../../utils/batchReanalysis";
-import { analisarComMotor, analisarSecao } from "@/utils/motorReanalysis";
+import { analisarComMotor, analisarSecao, comProgressoesEmDia, analiseDesatualizada } from "@/utils/motorReanalysis";
 import SongEditForm from "./SongEditForm";
 import ManualNotes from "../analysis/ManualNotes";
 import TheoryAnalysisExport from "../analysis/TheoryAnalysisExport";
@@ -106,8 +106,16 @@ export default function SongDetails({ song: initialSong, onClose, initialTab = "
   });
 
   const updateSongMutation = useMutation({
-    mutationFn: (data) => base44.entities.Song.update(song.id, data),
-    onSuccess: async (_, variables) => {
+    mutationFn: async (dados) => {
+      // cifra ou tom mudou: as progressões são refeitas na mesma gravação
+      const data = comProgressoesEmDia(song, dados, knownProgressions);
+      await base44.entities.Song.update(song.id, data);
+      return data;
+    },
+    onSuccess: async (variables) => {
+      if (variables.analysis_engine) {
+        setProgressions(variables.progressions.map((p, i) => ({ ...p, _tempId: `prog_${i}_${Date.now()}` })));
+      }
       // Revalida a auditoria com o conteúdo recém-salvo (ex: marcador de
       // seção corrigido na cifra) e grava o novo resultado nos alertas.
       let revalidated = null;
@@ -149,6 +157,16 @@ export default function SongDetails({ song: initialSong, onClose, initialTab = "
       );
     }
   }, [song.id]);
+
+  // Análise gravada por uma versão antiga do motor: a tela já mostra a leitura atual
+  useEffect(() => {
+    if (!knownProgressions.length || !analiseDesatualizada(song)) return;
+    const r = analisarComMotor(song, knownProgressions);
+    if (r.skipped) return;
+    setSong(prev => ({ ...prev, ...r.updates }));
+    setProgressions(r.updates.progressions.map((p, i) => ({ ...p, _tempId: `prog_${i}_${Date.now()}` })));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [song.id, knownProgressions.length]);
 
   // Calcula a progressão predominante SEMPRE em tempo real a partir das progressões locais
   // Isso garante que o modal e o card mostrem o valor correto, independente do que está salvo no banco
@@ -255,7 +273,7 @@ export default function SongDetails({ song: initialSong, onClose, initialTab = "
 
     // Salva no banco
     const cleaned = updatedProgressions.map(({ _tempId, ...rest }) => rest);
-    await updateSongMutation.mutateAsync({ progressions: cleaned });
+    await updateSongMutation.mutateAsync({ progressions: cleaned, analise_manual: true });
     setProgressions(updatedProgressions);
     setSong(prev => ({ ...prev, progressions: cleaned }));
 
@@ -334,6 +352,7 @@ export default function SongDetails({ song: initialSong, onClose, initialTab = "
         progressions: cleaned,
         predominant_progression: predominantForSave?.name || null,
         predominant_progression_pattern: predominantForSave?.pattern || null,
+        analise_manual: true, // correção do usuário: o motor não refaz sozinho
       };
 
       await updateSongMutation.mutateAsync(updatePayload);
@@ -966,7 +985,7 @@ Retorne TODAS as seções encontradas com seus acordes e padrão em graus romano
 
                   try {
                     await updateSongMutation.mutateAsync(payload);
-                    setSong(prev => ({ ...prev, cifra_text: newText, ...(newKey ? { main_key: newKey } : {}), ...(payload.solo_key ? { solo_key: payload.solo_key } : {}), ...(payload.progressions ? { progressions: payload.progressions } : {}) }));
+                    setSong(prev => ({ ...prev, cifra_text: newText, ...(newKey ? { main_key: newKey } : {}), ...(payload.solo_key ? { solo_key: payload.solo_key } : {}) }));
                     if (newKey) setSemitones(0);
                   } catch (err) {
                     console.error('Erro ao salvar cifra/tonalidade:', err);

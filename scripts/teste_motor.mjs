@@ -22,10 +22,11 @@ const CASOS = [
   ["Bombadona", "C", "C G Am F C G Am F", "BOMBADONA"],
   ["Bombadona a partir do vi", "G", "Em C G D Em C G D", "BOMBADONA"],
   ["Bombadona com sobra no fim", "G", "G D Em C G D Em C G D G", "BOMBADONA"],
-  ["Anos 60 (fundida)", "D", "D Bm G A D Bm G A D", "BOMBADONA"],
-  ["Anos 60 com V7/vi", "G", "G B7 Em B7 C D7 G", "BOMBADONA"],
-  ["Pop Expansivo (fundida)", "G", "G C Em D G C Em D", "BOMBADONA"],
-  ["Sinônimos (fundida)", "G", "G D Am C G D Am C G D Am C", "CANÇAO"],
+  ["Anos 60", "D", "D Bm G A D Bm G A D", "ANOS 60"],
+  ["Anos 60 com V7/vi", "G", "G B7 Em B7 C D7 G", "ANOS 60"],
+  ["Pop Expansivo", "G", "G C Em D G C Em D", "POP EXPANSIVO"],
+  ["Sinônimos", "G", "G D Am C G D Am C G D Am C", "SINONIMOS"],
+  ["Harmônica", "C", "C G Em F C G Em F", "HARMÔNICA"],
   ["Canção", "G", "G Am C D G Am C D", "CANÇAO"],
   ["Pop Melódico", "E", "E G#m A B7 E G#m A B7", "POP MELODICO"],
   ["Quadradinho", "A", "A F#m Bm E7 A F#m Bm E7", "QUADRADINHO"],
@@ -57,7 +58,7 @@ const CASOS = [
   ["Sobe um tom", "E", "[VERSO]\nE A B7 E A B7 E\n[FINAL]\nF#7 B7 E A B7 E\n[FINAL]\nF Bb C7 F Bb C7 F", ["RAIZ", "RAIZ", "RAIZ"], [null, null, "F"]],
   ["Dominante secundária não é modulação", "C", "C A7 Dm G7 C", "QUADRADINHO", [null]],
   // leitura da cifra
-  ["Caixa alta EM = Em", "G", "G EM C D G", "BOMBADONA"],
+  ["Caixa alta EM = Em", "G", "G EM C D G", "ANOS 60"],
   ["Linha com anotação", "B", "B - F#7 B - em branco F#7 B", "TERRA"],
   ["Linha com remate", "B", "F# (remate: B F#7) B", "TERRA"],
   ["Repetição e parada", "G", "D7 % G % D7 % G! (ULTIMA PARTE) 2X", "TERRA"],
@@ -74,7 +75,7 @@ const CENTRAL = [
   ["maior e menor", "Em", "[VERSO]\nEm B7 Em Am B7 Em Am B7 Em\n[REFRAO]\nE B7 E A E B7 E", "RAIZ MENOR", ["central", "variação"]],
   ["IV raro não faz da Terra uma Raiz", "E", "[VERSO]\nE B7 E B7 E B7 E B7 E B7 E\n[VERSO 2]\nE B7 E B7 E B7 E B7 E\n[FINAL]\nE A E", "TERRA", ["central", "central", "variação"]],
   ["refrão inteiro em outro ciclo", "G", "[VERSO]\nG C D G C D G C D G C D G\n[REFRAO]\nG D Em C G D Em C", "RAIZ", ["central", "segunda"]],
-  ["vaivém I–vi numa Anos 60", "G", "[VERSO]\nG Em G Em\n[REFRAO]\nC D G Em C D G Em C D G", "BOMBADONA", ["variação", "central"]],
+  ["vaivém I–vi numa Anos 60", "G", "[VERSO]\nG Em G Em\n[REFRAO]\nC D G Em C D G Em C D G", "ANOS 60", ["variação", "central"]],
   ["VI7 no lugar do vi", "A", "[VERSO]\nA F#m Bm E7 A F#m Bm E7\n[REFRAO]\nA F#7 Bm E7 A F#7 Bm E7", "QUADRADINHO", ["central", "central"]],
 ];
 for (const [d, tom, txt, c, papeis] of CENTRAL) {

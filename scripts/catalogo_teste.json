@@ -339,5 +339,33 @@
 "pattern": "V-ii-vi-IV"
 }
 ]
+},
+{
+"name": "ANOS 60",
+"pattern": "I-vi-IV-V",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": []
+},
+{
+"name": "POP EXPANSIVO",
+"pattern": "I-IV-vi-V",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": []
+},
+{
+"name": "SINONIMOS",
+"pattern": "I-V-ii-IV",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": []
+},
+{
+"name": "HARMÔNICA",
+"pattern": "I-V-iii-IV",
+"tipo": "ciclo",
+"modo": "maior",
+"variations": []
 }
 ]

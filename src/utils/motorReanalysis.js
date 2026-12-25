@@ -2,7 +2,7 @@
 // Determinístico, roda no navegador, não usa IA nem créditos.
 import { analisarMusica, catalogoDoApp } from "@/lib/motorHarmonico";
 
-export const MOTOR_VERSION = "motorHarmonico 2.2";
+export const MOTOR_VERSION = "motorHarmonico 2.3";
 
 export const isSertaneja = (song) => String(song?.genre_style || "").startsWith("sertanejo_");
 
@@ -50,6 +50,7 @@ export function analisarComMotor(song, registros, opts = {}) {
     analysis_warnings: res.warnings || [],
     analysis_date: new Date().toISOString(),
     analysis_engine: MOTOR_VERSION,
+    analise_manual: false, // vira true quando alguém corrige a progressão à mão
   };
   // Backup da análise ANTERIOR AO MOTOR (só se a música nunca passou pelo motor e ainda não tem backup)
   const hasBackup = Array.isArray(song.progressions_backup) && song.progressions_backup.length > 0;
@@ -64,6 +65,41 @@ export function analisarSecao(prog, chords, registros, central) {
   const r = analisarComMotor({ cifra_text: `[${prog.section || "Seção"}]\n${chords.join(" ")}`, main_key: prog.modulated_key || prog.key, progressions: [] }, registros, { central });
   const nova = r.skipped ? null : r.updates.progressions[0];
   return nova ? { ...nova, section: prog.section, key: prog.key, modulated_key: nova.modulated_key || prog.modulated_key || null } : null;
+}
+
+// A análise gravada está atrás do motor atual? (correção feita à mão nunca é refeita sozinha)
+export const analiseDesatualizada = (song) => !!song?.analysis_engine && song.analysis_engine !== MOTOR_VERSION
+  && !song.analise_manual && !!String(song.cifra_text || "").trim();
+
+// Ao SALVAR a cifra ou o tom, as progressões são refeitas na mesma gravação: nunca ficam as da cifra antiga.
+export function comProgressoesEmDia(song, dados, registros) {
+  const mudou = (campo) => dados[campo] !== undefined && dados[campo] !== song?.[campo];
+  if (!mudou("cifra_text") && !mudou("main_key")) return dados;
+  try {
+    const r = analisarComMotor({ ...song, ...dados }, registros);
+    return r.skipped ? dados : { ...dados, ...r.updates };
+  } catch (e) {
+    console.warn("Motor harmônico não aplicado:", e);
+    return dados;
+  }
+}
+
+// Depois de uma melhoria no motor, refaz sozinho as análises antigas (administrador, uma vez por versão).
+export async function atualizarAnalisesAntigas(base44) {
+  const CHAVE = "tropeiros.motorAplicado";
+  try { if (localStorage.getItem(CHAVE) === MOTOR_VERSION) return 0; } catch { /* sem armazenamento */ }
+  const [songs, registros] = await Promise.all([base44.fetchAllSongs(), base44.entities.Progression.list()]);
+  if (!registros?.length) return 0;
+  let feitas = 0;
+  for (const song of songs.filter(analiseDesatualizada)) {
+    const r = analisarComMotor(song, registros);
+    if (r.skipped) continue;
+    await salvarComRetry(() => base44.entities.Song.update(song.id, r.updates));
+    feitas++;
+    await pausa(30);
+  }
+  try { localStorage.setItem(CHAVE, MOTOR_VERSION); } catch { /* sem armazenamento */ }
+  return feitas;
 }
 
 // Músicas que estão sendo CRIADAS: se a cifra tem acordes, as progressões vêm do motor

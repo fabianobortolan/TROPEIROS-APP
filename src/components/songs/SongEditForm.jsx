@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { comProgressoesEmDia } from "@/utils/motorReanalysis";
 import { base44 } from "@/api/base44Client";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,9 @@ export default function SongEditForm({ song, onClose }) {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }) => {
-      const result = await base44.entities.Song.update(id, data);
+      // cifra ou tom mudou: as progressões são refeitas na mesma gravação
+      const registros = await base44.entities.Progression.list().catch(() => []);
+      const result = await base44.entities.Song.update(id, comProgressoesEmDia(song, data, registros));
       return result;
     },
     onSuccess: async (savedData) => {

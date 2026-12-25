@@ -39,7 +39,7 @@ export default function EditChordsModal({ song, onClose, onSaved }) {
         ? updatedProgressions
         : [{ section: "Geral", chords: newChords, pattern: "", key: song.main_key || "" }];
 
-      await base44.entities.Song.update(song.id, { progressions: finalProgressions });
+      await base44.entities.Song.update(song.id, { progressions: finalProgressions, analise_manual: true });
       try {
         const revalidated = await revalidateAndPersist(song.id);
         if (revalidated) Object.assign(song, revalidated);

@@ -1,5 +1,6 @@
 import ReactMarkdown from "react-markdown";
 import { BookOpen } from "lucide-react";
+import { sincronizarAnalise } from "@/lib/sincronizarAnalise";
 
 // Mostra a análise harmônica escrita da música (campo general_notes, em Markdown)
 // com títulos, listas e destaques legíveis — no lugar do texto cru.
@@ -21,7 +22,7 @@ const comps = {
   a: ({ children, href }) => <a href={href} target="_blank" rel="noreferrer" className="underline text-[#8A5A1E]">{children}</a>,
 };
 
-export default function AnaliseHarmonicaTexto({ texto, compacto = false }) {
+export default function AnaliseHarmonicaTexto({ texto, song, compacto = false }) {
   if (!texto || !String(texto).trim()) return null;
   return (
     <section
@@ -33,7 +34,7 @@ export default function AnaliseHarmonicaTexto({ texto, compacto = false }) {
           <BookOpen className="w-4 h-4" /> Análise harmônica
         </p>
       )}
-      <ReactMarkdown components={comps}>{String(texto)}</ReactMarkdown>
+      <ReactMarkdown components={comps}>{sincronizarAnalise(texto, song)}</ReactMarkdown>
     </section>
   );
 }

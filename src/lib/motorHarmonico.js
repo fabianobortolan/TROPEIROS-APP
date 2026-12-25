@@ -1,6 +1,8 @@
 // =====================================================================
 // motorHarmonico.js — Motor de análise de progressões harmônicas
-// App Tropeiros do Bebedouro  ·  versão 2.2 (dez/2026)
+// App Tropeiros do Bebedouro  ·  versão 2.3 (dez/2026)
+//
+// 2.3: ANOS 60, POP EXPANSIVO, SINONIMOS e HARMÔNICA voltam a ser progressões próprias (outra ordem = outra progressão).
 //
 // 2.2: ii–V–I (CADÊNCIA PREPARATÓRIA) nunca é central; é variação da RAIZ.
 //
@@ -703,7 +705,7 @@ function casar(els, an, key, catalogo) {
       for (let r = 0; r < (loop ? n : 1); r++) for (let i = 0; i < E.length; i++) {
         if (!inicio(E, i) || (E[i].t && E[i].deg !== pat[r])) continue;
         const fins = andar(E, i, (k) => pat[(r + k) % n], loop ? Infinity : n, loop && n >= 4 && !rel ? n : 0);
-        for (const f of fins) if (f.k >= min) add({ name: e.name, type: forma.type, entry: e, pat, forma, rotation: r, len: f.k, sub: f.sub, relative: rel ? keyName(relKey) : null, extra: 0.8 * (f.sub + f.dentro) - (f.sub ? 0.1 : 0), w: 1 - (rel ? 0.03 : 0) - (forma.fundida ? 0.08 : forma.nome ? 0.01 : 0) }, i, f.end);
+        for (const f of fins) if (f.k >= min) add({ name: e.name, type: forma.type, entry: e, pat, forma, rotation: r, len: f.k, sub: f.sub, relative: rel ? keyName(relKey) : null, extra: 0.8 * (f.sub + f.dentro) - (f.sub ? 0.1 : 0), w: 1 - (rel ? 0.03 : 0) - (forma.nome ? 0.01 : 0) }, i, f.end);
       }
     }
   }
@@ -1051,15 +1053,6 @@ const VOCAB_NAMES = { 'TERRA': ['I', 'V'], 'CHÃO': ['I', 'IV'], 'RAIZ': ['I', '
 const tokNorm = (t) => normDeg(t.replace(/^(b|♭)/, 'b'));
 const isMinorPattern = (toks) => toks[0] && /^i(?!i)/.test(toks[0]) || toks.includes('i');
 
-// Em 06/11/2026 quatro progressões foram fundidas em outras no catálogo, como se fossem
-// rotações. Não são: a ORDEM dos graus é outra. O motor respeita a fusão no nome, mas
-// reconhece cada ordem e diz qual foi. Se a progressão voltar ao catálogo com registro
-// próprio, o registro próprio prevalece automaticamente.
-const FORMAS_FUNDIDAS = {
-  BOMBADONA: [['ordem Anos 60 (I-vi-IV-V)', ['I', 'vi', 'IV', 'V']], ['ordem Pop Expansivo (I-IV-vi-V)', ['I', 'IV', 'vi', 'V']]],
-  'CANÇAO': [['ordem Sinônimos (I-V-ii-IV)', ['I', 'V', 'ii', 'IV']]],
-  'POP MELODICO': [['ordem Harmônica (I-V-iii-IV)', ['I', 'V', 'iii', 'IV']]],
-};
 const GRAU_VALIDO = /^[#b]?(I|II|III|IV|V|VI|VII|i|ii|iii|iv|v|vi|vii)$/;
 
 // Converte registros da entidade Progression em catálogo do motor.
@@ -1093,8 +1086,6 @@ export function catalogoDoApp(registros) {
     }
     cat.push({ name, id: r.id, mode, type, pattern: toks, formas });
   }
-  const existe = (p) => cat.some((c) => c.pattern && canonico(c.pattern) === canonico(p));
-  for (const c of cat) for (const [nome, p] of FORMAS_FUNDIDAS[c.name.toUpperCase()] || []) if (!existe(p)) c.formas.push({ pattern: p, nome, type: 'loop', fundida: true });
   // uma ordem que é a progressão principal de outro registro não vale como variação
   for (const c of cat) if (c.formas) c.formas = c.formas.filter((f) => !cat.some((o) => o !== c && o.mode === c.mode && o.type === 'loop' && canonico(o.pattern) === canonico(f.pattern)));
   // ii–V–i em tom menor: usa a Cadência Preparatória se não houver registro próprio

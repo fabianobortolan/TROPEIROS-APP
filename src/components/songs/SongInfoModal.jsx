@@ -91,7 +91,7 @@ export default function SongInfoModal({ song, open, onClose }) {
                 <div className="flex-1">
                   <p className="text-xs text-[#A68A64] font-medium uppercase tracking-wide mb-2">Análise harmônica</p>
                   <div className="bg-[#F5F1E8] rounded-lg p-3 border border-[#D4C5B0]/50">
-                    <AnaliseHarmonicaTexto texto={song.general_notes} compacto />
+                    <AnaliseHarmonicaTexto texto={song.general_notes} song={song} compacto />
                   </div>
                 </div>
               </div>

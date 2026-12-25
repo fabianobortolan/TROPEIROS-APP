@@ -122,6 +122,7 @@ export default function LibraryPopRock() {
       const sectionWeights = { 'refrão': 3, 'refrao': 3, 'chorus': 3, 'verso': 2, 'verse': 2, 'ponte': 1.5, 'bridge': 1.5, 'intro': 1, 'outro': 1, 'solo': 1 };
       for (const song of songs) {
         if (!song.progressions || song.progressions.length === 0) continue;
+        if (song.analysis_engine) continue; // o motor já define a progressão central
         const progressionScores = {};
         song.progressions.forEach((prog) => {
           if (!prog.progression_name) return;

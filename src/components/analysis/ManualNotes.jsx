@@ -71,7 +71,7 @@ export default function ManualNotes({ song }) {
   return (
     <div className="space-y-6">
       {/* Análise harmônica escrita (texto completo da música) */}
-      <AnaliseHarmonicaTexto texto={song.general_notes} />
+      <AnaliseHarmonicaTexto texto={song.general_notes} song={song} />
 
       {/* Ficha técnica */}
       <HarmonicAnalysisCard song={song} />

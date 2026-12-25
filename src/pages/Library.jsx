@@ -141,6 +141,7 @@ export default function Library() {
 
       for (const song of songs) {
         if (!song.progressions || song.progressions.length === 0) continue;
+        if (song.analysis_engine) continue; // o motor já define a progressão central
 
         // Determinar progressão predominante
         const sectionWeights = {
